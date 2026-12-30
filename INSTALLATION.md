@@ -1,5 +1,7 @@
 # Installation
 
+For local development on Apple Silicon, see the [Lima setup guide](dev/README.md).
+
 ## Background
 
 Eventually we should make a Dockerfile for this. But for now, these are the
