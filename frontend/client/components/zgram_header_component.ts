@@ -18,11 +18,30 @@ export const zgramHeaderComponent = {
     props: {
         zg: ZgramViewModel
     },
+    setup(props: {zg: ZgramViewModel}) {
+        // Safari can clear the page selection between pressing Reply and clicking it.
+        let replySelection: string | undefined;
+        return {
+            captureReplySelection() {
+                replySelection = window.getSelection()?.toString();
+            },
+            cancelReplySelection() {
+                replySelection = undefined;
+            },
+            reply(event: MouseEvent) {
+                // Keyboard activation has no preceding pointerdown.
+                props.zg.toggleReplyInteraction(event.detail === 0 ? undefined : replySelection);
+                replySelection = undefined;
+            }
+        };
+    },
     template: `
       <div class="zgramHeader" :class="{zgramUnloggedBody: !zg.isLogged}">
       <!-- Reply button, signature, sender, instance, timestamp -->
 
-      <button class="badge rounded-pill text-bg-light" @click="zg.toggleReplyInteraction()"
+      <button class="badge rounded-pill text-bg-light"
+              @pointerdown.left.prevent="captureReplySelection" @pointercancel="cancelReplySelection"
+              @click="reply"
               :class="{'fa-bounce': zg.hasHiddenReplyDraft, 'bg-warning': zg.hasHiddenReplyDraft }">
         <i class="fa fa-reply"></i>
       </button>

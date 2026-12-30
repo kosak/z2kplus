@@ -33,7 +33,7 @@ import {SpeechViewmodel} from "./viewmodels/speech_viewmodel";
 import {ZmojisEditorViewModel} from "./viewmodels/zmojis_editor_viewmodel";
 import {InitialQuery} from "./InitialQuery";
 import {StreamStatusViewModel} from "./viewmodels/stream_status_viewmodel";
-import {useActiveElement, useMagicKeys, useTextSelection, whenever} from '@vueuse/core'
+import {useActiveElement, useMagicKeys, whenever} from '@vueuse/core'
 import {UploadableMediaUtil} from "../shared/uploadable_media_util";
 import {Renderer} from "./util/renderer";
 import {FiltersViewModel} from "./viewmodels/filters_viewmodel";
@@ -58,8 +58,6 @@ export class Z2kState {
     private nextFakeId: number;
     readonly uploadableMediaUtil: UploadableMediaUtil;
     readonly renderer: Renderer;
-    // TODO: fix type
-    readonly textSelection: any;
     private ackPingTimer: number | undefined;
     private localStorageFilters: LocalStorageFilters;
 
@@ -82,7 +80,6 @@ export class Z2kState {
         this.nextFakeId = 0;
         this.uploadableMediaUtil = new UploadableMediaUtil();
         this.renderer = new Renderer(this);
-        this.textSelection = useTextSelection();
         this.ackPingTimer = undefined;
     }
 

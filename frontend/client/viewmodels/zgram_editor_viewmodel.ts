@@ -134,17 +134,8 @@ export class ZgramEditorViewModel {
         }
     }
 
-    onKeyOrMouseUpForSelection(event: any) {
-        const target = event.target;
-        if (target === undefined) {
-            return;
-        }
-        const ss = target.selectionStart;
-        const se = target.selectionEnd;
-        if (ss === undefined || se === undefined) {
-            return;
-        }
-        this.selection = Pair.create(ss, se);
+    updateSelection(body: Pick<HTMLTextAreaElement, "selectionStart" | "selectionEnd">) {
+        this.selection = Pair.create(body.selectionStart, body.selectionEnd);
     }
 
     get qEncodeLabel() {

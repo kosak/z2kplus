@@ -233,7 +233,7 @@ export class ZgramViewModel {
         return this.selectedInteraction === SelectedInteraction.Reply;
     }
 
-    toggleReplyInteraction() {
+    toggleReplyInteraction(selection = window.getSelection()?.toString() ?? "") {
         if (this.disableAllInteractions(SelectedInteraction.Reply)) {
             return;
         }
@@ -248,8 +248,7 @@ export class ZgramViewModel {
                 this.disableAllInteractions(SelectedInteraction.Reply);
             };
 
-            // TODO(kosak): get the typing right on textSelection
-            const selected = (this.state.textSelection.text as string).trim();
+            const selected = selection.trim();
             const indented = selected.replaceAll('\n', '\n> ');
             const body = indented.length === 0 ? "" : `> ${indented}\n`;
             this.replyViewModel = ZgramEditorViewModel.forReply(this.state, this.instance, body, onSubmit);
