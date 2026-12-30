@@ -146,6 +146,9 @@ public:
 
   void getSpecificZgrams(Subscription *sub, GetSpecificZgrams &&o, std::vector<response_t> *responses);
 
+  void syncSavedQueries(Subscription *sub, const shared::protocol::message::drequests::SavedQueriesSync &request,
+      std::vector<response_t> *responses);
+
   void proposeFilters(Subscription *sub, ProposeFilters &&o, std::vector<response_t> *responses);
 
   void ping(Subscription *sub, Ping &&o, std::vector<response_t> *responses);
@@ -176,6 +179,11 @@ private:
   std::shared_ptr<PathMaster> pathMaster_;
   ConsolidatedIndex index_;
   std::set<std::shared_ptr<Subscription>, internal::SubComparer> subscriptions_;
+  struct CachedQueries {
+    uint64_t version;
+    std::vector<shared::protocol::SavedQuery> items;
+  };
+  std::map<std::string, CachedQueries> savedQueries_;
   std::map<std::string, internal::CachedFilters> filters_;
 };
 }  // namespace z2kplus::backend::coordinator

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import {SavedQuery, decodeCollection, decodeVersion, encodeItem} from "../saved_query";
 import {Estimates, Filter} from "../misc";
 import {MetadataRecord, Zephyrgram, ZgramId} from "../zephyrgram";
 import {
@@ -173,6 +174,37 @@ export namespace dresponses {
     }
   }
 
+  export enum SavedQueriesStatus {
+    Update = "Update",
+    Accepted = "Accepted",
+    Rejected = "Rejected"
+  }
+
+  function decodeSavedQueriesStatus(value: unknown): SavedQueriesStatus {
+    switch (value) {
+      case SavedQueriesStatus.Update:
+      case SavedQueriesStatus.Accepted:
+      case SavedQueriesStatus.Rejected:
+        return value;
+      default:
+        throw new Error("Invalid saved query status");
+    }
+  }
+
+  export class SavedQueriesUpdate {
+    constructor(readonly version: number, readonly status: SavedQueriesStatus, readonly items: SavedQuery[]) {}
+
+    toJson() {
+      return [decodeVersion(this.version), this.status, this.items.map(encodeItem)];
+    }
+
+    static tryParseJson(item: any) {
+      return new SavedQueriesUpdate(...assertAndDestructure3(item, decodeVersion, decodeSavedQueriesStatus, decodeCollection));
+    }
+
+    toString() { return "SavedQueriesUpdate"; }
+  }
+
   export class FiltersUpdate {
     constructor(readonly version: number, readonly filters: Filter[]) {
     }
@@ -228,6 +260,7 @@ export namespace dresponseInfo {
     AckSpecificZgrams = "AckSpecificZgrams",
     // Plusplus values
     PlusPlusUpdate = "PlusPlusUpdate",
+    SavedQueriesUpdate = "SavedQueriesUpdate",
     // Setting filters
     FiltersUpdate = "FiltersUpdate",
     // For debugging. An acknowledgement of a Ping.
@@ -239,7 +272,7 @@ export namespace dresponseInfo {
   export type payload_t =
       dresponses.AckSyntaxCheck | dresponses.AckSubscribe | dresponses.EstimatesUpdate |
       dresponses.AckMoreZgrams | dresponses.MetadataUpdate | dresponses.AckSpecificZgrams |
-      dresponses.PlusPlusUpdate | dresponses.FiltersUpdate | dresponses.AckPing | dresponses.GeneralError;
+      dresponses.PlusPlusUpdate | dresponses.SavedQueriesUpdate | dresponses.FiltersUpdate | dresponses.AckPing | dresponses.GeneralError;
 
   export interface IAckSyntaxCheck {
     readonly tag: Tag.AckSyntaxCheck;
@@ -276,6 +309,11 @@ export namespace dresponseInfo {
     readonly payload: dresponses.PlusPlusUpdate;
   }
 
+  export interface ISavedQueriesUpdate {
+    readonly tag: Tag.SavedQueriesUpdate;
+    readonly payload: dresponses.SavedQueriesUpdate;
+  }
+
   export interface IFiltersUpdate {
     readonly tag: Tag.FiltersUpdate;
     readonly payload: dresponses.FiltersUpdate;
@@ -306,6 +344,8 @@ export namespace dresponseInfo {
 
     visitPlusPlusUpdate(payload: dresponses.PlusPlusUpdate): TResult;
 
+    visitSavedQueriesUpdate(payload: dresponses.SavedQueriesUpdate): TResult;
+
     visitFiltersUpdate(payload: dresponses.FiltersUpdate): TResult;
 
     visitAckPing(payload: dresponses.AckPing): TResult;
@@ -319,7 +359,7 @@ export type IDResponse =
     dresponseInfo.IEstimatesUpdate | dresponseInfo.IAckMoreZgrams |
     dresponseInfo.IAckSpecificZgrams |
     dresponseInfo.IMetadataUpdate | dresponseInfo.IPlusPlusUpdate |
-    dresponseInfo.IFiltersUpdate | dresponseInfo.IAckPing |
+    dresponseInfo.ISavedQueriesUpdate | dresponseInfo.IFiltersUpdate | dresponseInfo.IAckPing |
     dresponseInfo.IGeneralError;
 
 export class DResponse {
@@ -339,6 +379,11 @@ export class DResponse {
     return new DResponse(dresponseInfo.Tag.PlusPlusUpdate,
         new dresponses.PlusPlusUpdate(entries));
   }
+  static createSavedQueriesUpdate(version: number, status: dresponses.SavedQueriesStatus, items: SavedQuery[]) {
+    return new DResponse(dresponseInfo.Tag.SavedQueriesUpdate,
+        new dresponses.SavedQueriesUpdate(version, status, items));
+  }
+
   static createFiltersUpdate(version: number, filters: Filter[]) {
     return new DResponse(dresponseInfo.Tag.FiltersUpdate,
         new dresponses.FiltersUpdate(version, filters));
@@ -374,6 +419,8 @@ export class DResponse {
         return visitor.visitAckSpecificZgrams(idresp.payload);
       case dresponseInfo.Tag.PlusPlusUpdate:
         return visitor.visitPlusPlusUpdate(idresp.payload);
+      case dresponseInfo.Tag.SavedQueriesUpdate:
+        return visitor.visitSavedQueriesUpdate(idresp.payload);
       case dresponseInfo.Tag.FiltersUpdate:
         return visitor.visitFiltersUpdate(idresp.payload);
       case dresponseInfo.Tag.AckPing:
@@ -402,6 +449,7 @@ export class DResponse {
       case dresponseInfo.Tag.MetadataUpdate: payload = dresponses.MetadataUpdate.tryParseJson(item1); break;
       case dresponseInfo.Tag.AckSpecificZgrams: payload = dresponses.AckSpecificZgrams.tryParseJson(item1); break;
       case dresponseInfo.Tag.PlusPlusUpdate: payload = dresponses.PlusPlusUpdate.tryParseJson(item1); break;
+      case dresponseInfo.Tag.SavedQueriesUpdate: payload = dresponses.SavedQueriesUpdate.tryParseJson(item1); break;
       case dresponseInfo.Tag.FiltersUpdate: payload = dresponses.FiltersUpdate.tryParseJson(item1); break;
       case dresponseInfo.Tag.AckPing: payload = dresponses.AckPing.tryParseJson(item1); break;
       case dresponseInfo.Tag.GeneralError: payload = dresponses.GeneralError.tryParseJson(item1); break;

@@ -110,6 +110,20 @@ std::ostream &operator<<(std::ostream &s, const PlusPlusUpdate &o) {
 }
 DEFINE_TYPICAL_JSON(PlusPlusUpdate, updates_);
 
+std::ostream &operator<<(std::ostream &s, const SavedQueriesUpdate &) {
+  return s << "SavedQueriesUpdate";
+}
+
+bool SavedQueriesUpdate::tryAppendJsonHelper(std::string *out, const kosak::coding::FailFrame &ff) const {
+  return kosak::coding::tryAppendJson(std::tie(version, status, items), out, ff);
+}
+
+bool SavedQueriesUpdate::tryParseJsonHelper(kosak::coding::ParseContext *ctx, const kosak::coding::FailFrame &ff) {
+  auto fields = std::tie(version, status, items);
+  if (!kosak::coding::tryParseJson(ctx, &fields, ff)) return false;
+  return validSavedQueries(version, items) || ff.fail(KOSAK_CODING_HERE, "Invalid SavedQueriesUpdate");
+}
+
 FiltersUpdate::FiltersUpdate() = default;
 FiltersUpdate::FiltersUpdate(uint64_t version, std::vector<Filter> filters) :
   version_(version), filters_(std::move(filters)) {}
@@ -142,6 +156,7 @@ DResponse::DResponse(dresponses::EstimatesUpdate o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::MetadataUpdate o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::AckSpecificZgrams o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::PlusPlusUpdate o) : payload_(std::move(o)) {}
+DResponse::DResponse(dresponses::SavedQueriesUpdate o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::FiltersUpdate o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::AckPing o) : payload_(std::move(o)) {}
 DResponse::DResponse(dresponses::GeneralError o) : payload_(std::move(o)) {}

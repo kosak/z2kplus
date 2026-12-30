@@ -54,3 +54,25 @@ in the same location while using this VM.
   `~/z2k-dev/backend.log` and `~/z2k-dev/web.log` for startup failures.
 - Messages, media and the index live in `~/z2k-dev/data` inside the VM.
   Deleting the VM deletes these files.
+
+## Saved query release checks
+
+Use a separate VM, unused port and disposable browser profiles. Keep browsers
+closed during the probe so Alice starts with no saved state on the server.
+From the checkout root, with the same environment throughout, run
+
+```sh
+export Z2K_VM=z2k-saved-test Z2K_PORT=18443
+./dev/z2k start  # for a new or stopped VM
+./dev/z2k build && ./dev/z2k test && ./dev/z2k smoke
+limactl shell "$Z2K_VM" bash -lc 'cd ~/z2k-dev/frontend && npm test'
+limactl shell "$Z2K_VM" bash -c 'script="$PWD/dev/saved-queries-smoke.cjs"; cd ~/z2k-dev/frontend && node "$script"'
+```
+
+The probe signs in twice as Alice and once as Bob. Both Alice sessions must
+see creation and deletion. A stale edit must leave the empty list intact
+on reconnect. Bob must see no saved updates through his ping acknowledgment.
+The probe only saves its unique marker. It reads all
+logged and unlogged archive files before reporting success. Check the file
+list and byte counts before restarting. Run `./dev/z2k build` before repeating
+the probe to clear the in-memory list.

@@ -4,7 +4,7 @@
   "description": "",
   "main": "server/generated/server/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "test": "tsc -p test && node --test test-out/test/*.test.js"
   },
   "author": "Corey Kosak",
   "license": "ISC",

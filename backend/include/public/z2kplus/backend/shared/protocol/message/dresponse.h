@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #pragma once
+#include "z2kplus/backend/shared/protocol/saved_query.h"
 #include <functional>
 #include <iostream>
 #include <memory>
@@ -174,6 +175,19 @@ private:
   DECLARE_TYPICAL_JSON(PlusPlusUpdate);
 };
 
+enum class SavedQueriesStatus { Update, Accepted, Rejected };
+DECLARE_ENUM_JSON(SavedQueriesStatusHolder, SavedQueriesStatus,
+    (SavedQueriesStatus::Update, SavedQueriesStatus::Accepted, SavedQueriesStatus::Rejected),
+    ("Update", "Accepted", "Rejected"));
+
+struct SavedQueriesUpdate {
+  uint64_t version;
+  SavedQueriesStatus status;
+  std::vector<SavedQuery> items;
+  DECLARE_TYPICAL_JSON(SavedQueriesUpdate);
+  friend std::ostream &operator<<(std::ostream &s, const SavedQueriesUpdate &);
+};
+
 class FiltersUpdate {
 public:
   FiltersUpdate();
@@ -230,12 +244,12 @@ private:
 
 typedef std::variant<AckSyntaxCheck, AckSubscribe, AckMoreZgrams,
     EstimatesUpdate, MetadataUpdate, AckSpecificZgrams, PlusPlusUpdate,
-    FiltersUpdate, AckPing, GeneralError> payload_t;
+    SavedQueriesUpdate, FiltersUpdate, AckPing, GeneralError> payload_t;
 
 DECLARE_VARIANT_JSON(PayloadHolder, payload_t,
     ("AckSyntaxCheck", "AckSubscribe", "AckMoreZgrams",
         "EstimatesUpdate", "MetadataUpdate", "AckSpecificZgrams", "PlusPlusUpdate",
-        "FiltersUpdate", "AckPing", "GeneralError"));
+        "SavedQueriesUpdate", "FiltersUpdate", "AckPing", "GeneralError"));
 }  // namespace dresponses
 
 class DResponse {
@@ -248,6 +262,7 @@ public:
   explicit DResponse(dresponses::MetadataUpdate o);
   explicit DResponse(dresponses::AckSpecificZgrams o);
   explicit DResponse(dresponses::PlusPlusUpdate o);
+  explicit DResponse(dresponses::SavedQueriesUpdate o);
   explicit DResponse(dresponses::FiltersUpdate o);
   explicit DResponse(dresponses::AckPing o);
   explicit DResponse(dresponses::GeneralError o);
