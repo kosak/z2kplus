@@ -13,15 +13,27 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
 set -euo pipefail
 cd "$(dirname "$0")/.."
 vm=${Z2K_VM:-z2k}
 port=${Z2K_PORT:-8443}
+if ! command -v limactl >/dev/null; then
+  echo "Lima is required. Install it with brew install lima." >&2
+  exit 1
+fi
+if [[ ! $vm =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ ]]; then
+  echo "Use a simple Lima instance name for Z2K_VM." >&2
+  exit 2
+fi
+if [[ ! $port =~ ^[1-9][0-9]{0,4}$ ]] || (( port > 65535 )); then
+  echo "Z2K_PORT must be a port number from 1 to 65535." >&2
+  exit 2
+fi
 case ${1:-start} in
   stop) exec limactl stop "$vm" ;;
   start)
-    if limactl list --format '{{.Name}}' | grep -Fxq -- "$vm"; then
+    names=$(limactl list --format '{{.Name}}')
+    if grep -Fxq -- "$vm" <<< "$names"; then
       limactl start -y "$vm"
     else
       limactl start -y --name="$vm" --vm-type=vz --cpus=4 --memory=6 --disk=24 \
@@ -33,6 +45,10 @@ esac
 limactl shell --workdir "$PWD" "$vm" bash dev/guest "${1:-start}"
 case ${1:-start} in
   start|build|status)
-    curl -kfsS --retry 8 --retry-connrefused --retry-delay 1 "https://127.0.0.1:$port/static/login.html" >/dev/null
+    if ! curl -kfsS --max-time 5 --retry 8 --retry-connrefused --retry-delay 1 \
+        "https://127.0.0.1:$port/static/login.html" >/dev/null; then
+      echo "Check that port $port matches the forward configured when $vm was created." >&2
+      exit 1
+    fi
     echo "Open https://localhost:$port/ and sign in as alice or bob with password z2k-local" ;;
 esac

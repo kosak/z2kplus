@@ -37,7 +37,14 @@ in the same location while using this VM.
 
 ## Troubleshooting
 
-- If the first build is interrupted, run `./dev/z2k start` again.
+- If installation is interrupted, rerun `./dev/z2k start`. Incomplete
+  dependency installs are retried. Only one install, build or test can run
+  at a time in a VM. The lock releases when the command exits.
+- Startup repairs missing test accounts and renews the local certificate
+  when it expires within a day or its key is missing. Your browser may
+  ask you to accept the replacement localhost certificate.
+- If a download fails checksum verification, check the connection and
+  retry. Do not skip the check.
 - If the name `z2k` or port 8443 is taken, run
   `export Z2K_VM=z2k-alt Z2K_PORT=18443` before the first start. Use the same
   variables for subsequent commands and open https://localhost:18443/.
