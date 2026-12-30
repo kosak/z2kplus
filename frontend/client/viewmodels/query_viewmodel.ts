@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {Z2kState} from "../z2kstate";
+import {SavedQueriesViewModel, SavePlan} from "./saved_queries_viewmodel";
+import {Draft} from "../../shared/protocol/saved_query";
 import {SearchOrigin, ZgramId} from "../../shared/protocol/zephyrgram";
 import {staticFail} from "../../shared/utility";
 import {RateLimiter} from "../../shared/rate_limiter";
@@ -23,10 +24,34 @@ import {InitialQuery} from "../InitialQuery";
 const moment = require("moment")
 
 // Strings because these are accessed by the HTML
-enum StartAt { Begin = "Begin", End = "End", ZgramId = "ZgramId", Timestamp = "Timestamp" }
+export enum StartAt { Begin = "Begin", End = "End", ZgramId = "ZgramId", Timestamp = "Timestamp" }
+export function describeStart(origin: SearchOrigin) {
+    return origin.acceptVisitor<string>({
+        visitEnd: () => "End",
+        visitZgramId: id => "Zgram ID " + id.raw,
+        visitTimestamp: seconds => "Timestamp " + seconds + " (" + new Date(seconds * 1000).toLocaleString() + ")"
+    });
+}
+
 enum Validity { Invalid, Unknown, Valid }
 
+interface QueryOwner {
+    tabName: string;
+    savedQueriesViewModel: SavedQueriesViewModel;
+    performSyntaxCheck(query: string): void;
+    openNewQuery(query: InitialQuery, name: string): void;
+    openCurrentQuery(query: InitialQuery, name: string): void;
+    renameTab(name: string): void;
+}
+
+type Target = "current" | "new";
+
 export class QueryViewModel {
+    saveQuery = false;
+    confirmation?: {plan: SavePlan; target: Target};
+    saveError = "";
+    private epoch = 0;
+    private timestamp?: {text: string; seconds: number};
     tabName: string;
     query: string;
     startAt: StartAt;
@@ -36,12 +61,15 @@ export class QueryViewModel {
     private activeQuery: QueryInfo | undefined;
     private readonly rateLimiter: RateLimiter;
 
-    constructor(private readonly owner: Z2kState) {
+    constructor(private readonly owner: QueryOwner) {
         this.rateLimiter = new RateLimiter(magicConstants.parseCheckIntervalMsec);
         this.reset();
     }
 
     reset() {
+        this.saveQuery = false;
+        this.cancelReplace();
+        this.timestamp = undefined;
         this.tabName = "";
         this.query = "";
         this.startAt = StartAt.End;
@@ -51,38 +79,90 @@ export class QueryViewModel {
     }
 
     resetToIq(iq: InitialQuery) {
-        class SearchOriginVisitor {
-            constructor(readonly owner: QueryViewModel) {}
-            visitEnd() {
-                this.owner.startAt = StartAt.End;
-            }
-            visitTimestamp(ts: number) {
-                this.owner.startAt = StartAt.Timestamp;
-                const m = moment.unix(ts);
-                this.owner.specifiedTimestamp = m.format("lll");
-            }
-            visitZgramId(zgId: ZgramId) {
-                this.owner.startAt = StartAt.ZgramId;
-                this.owner.specifiedZgramId = zgId.raw.toString();
-            }
-        }
         this.reset();
         this.tabName = this.owner.tabName;
         this.query = iq.toQueryString();
-        iq.searchOrigin.acceptVisitor(new SearchOriginVisitor(this));
+        this.setOrigin(iq.searchOrigin);
         // Compare with the values displayed by the form, including formatted timestamps.
         this.activeQuery = this.formatSubscribeMessage();
     }
 
-    onFocused() {
+    private setTimestamp(seconds: number) {
+        this.specifiedTimestamp = moment.unix(seconds).format("lll");
+        this.timestamp = {text: this.specifiedTimestamp, seconds};
+    }
+
+    resetToSaved(draft: Draft) {
+        this.reset();
+        this.tabName = draft.name;
+        this.query = draft.query;
+        this.setOrigin(draft.start);
+    }
+
+    private setOrigin(origin: SearchOrigin) {
+        origin.acceptVisitor<void>({
+            visitEnd: () => { this.startAt = StartAt.End; },
+            visitTimestamp: seconds => {
+                this.startAt = StartAt.Timestamp;
+                this.setTimestamp(seconds);
+            },
+            visitZgramId: id => {
+                this.startAt = StartAt.ZgramId;
+                this.specifiedZgramId = String(id.raw);
+            }
+        });
+    }
+
+    onShow() {
+        this.epoch = this.owner.savedQueriesViewModel.accountEpoch;
         this.tabName = this.owner.tabName;
+        this.saveQuery = false;
+        this.cancelReplace();
         this.onQueryChanged(this.query);
     }
 
-    performQuery(target: "current" | "new") {
+    get saveStatus() {
+        return this.owner.savedQueriesViewModel.status || this.saveError;
+    }
+
+    toDraft(): Draft | undefined {
+        const name = this.tabName.trim();
+        const start = this.start();
+        if (!name || !start || !this.valid) return undefined;
+        return {name, query: this.query.trim(), start};
+    }
+
+    cancelReplace() {
+        this.confirmation = undefined;
+        this.saveError = "";
+    }
+
+    replaceAndRun() {
+        const pending = this.confirmation;
+        if (!pending) return false;
+        this.cancelReplace();
+        return this.run(pending.target, pending.plan);
+    }
+
+    performQuery(target: Target) {
+        this.cancelReplace();
+        if (!this.saveQuery) return this.run(target);
+        const draft = this.toDraft();
+        if (!draft) return false;
+        const plan = this.owner.savedQueriesViewModel.prepareSave(draft);
+        if (plan.kind === "confirm") {
+            this.confirmation = {target, plan};
+            return false;
+        }
+        return this.run(target, plan);
+    }
+
+    private run(target: Target, plan?: SavePlan) {
         const sub = this.formatSubscribeMessage();
-        if (!sub || !this.valid) {
-            return;
+        if (!sub || !this.valid) return false;
+        if (plan && !this.owner.savedQueriesViewModel.commitSave(plan, this.epoch, true)) {
+            this.saveError = "Saved queries changed. Review and try again.";
+            return false;
         }
         const query = InitialQuery.ofGeneralQuery(sub.query, sub.searchOrigin);
         if (target === "new") {
@@ -93,6 +173,7 @@ export class QueryViewModel {
         } else {
             this.owner.openCurrentQuery(query, this.tabName);
         }
+        return true;
     }
 
     get validity() {
@@ -110,7 +191,7 @@ export class QueryViewModel {
     // Called back from the "watch" clause of the component
     onQueryChanged(newValue: string) {
         this.rateLimiter.invoke(this, () => {
-            this.owner.performSyntaxCheck(newValue);
+            this.owner.performSyntaxCheck(newValue.trim());
         });
     }
 
@@ -127,41 +208,26 @@ export class QueryViewModel {
     }
 
     private formatSubscribeMessage() : QueryInfo | undefined {
-        let searchOrigin: SearchOrigin;
+        const start = this.start();
+        return start && new QueryInfo(this.query.trim(), start);
+    }
+
+    private start(): SearchOrigin | undefined {
         switch (this.startAt) {
-            case StartAt.Begin: {
-                searchOrigin = SearchOrigin.ofZgramId(new ZgramId(0));
-                break;
-            }
-
-            case StartAt.End: {
-                searchOrigin = SearchOrigin.ofEnd();
-                break;
-            }
-
+            case StartAt.Begin: return SearchOrigin.ofZgramId(new ZgramId(0));
+            case StartAt.End: return SearchOrigin.ofEnd();
             case StartAt.ZgramId: {
-                const raw = parseInt(this.specifiedZgramId.trim());
-                if (isNaN(raw)) {
-                    return undefined;
-                }
-                searchOrigin = SearchOrigin.ofZgramId(new ZgramId(raw));
-                break;
+                const text = this.specifiedZgramId.trim();
+                return /^\d+$/.test(text) && Number.isSafeInteger(Number(text)) ?
+                    SearchOrigin.ofZgramId(new ZgramId(Number(text))) : undefined;
             }
-
             case StartAt.Timestamp: {
-                const momentRes = moment(this.specifiedTimestamp.trim());
-                if (!momentRes.isValid()) {
-                    return undefined;
-                }
-                const startTimestamp = momentRes.unix();
-                searchOrigin = SearchOrigin.ofTimestamp(startTimestamp);
-                break;
+                const seconds = this.timestamp?.text === this.specifiedTimestamp ?
+                    this.timestamp.seconds : moment(this.specifiedTimestamp.trim()).unix();
+                return Number.isSafeInteger(seconds) && seconds >= 0 ? SearchOrigin.ofTimestamp(seconds) : undefined;
             }
-
             default: throw staticFail(this.startAt);
         }
-
-        return new QueryInfo(this.query.trim(), searchOrigin);
     }
 }
 

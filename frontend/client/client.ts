@@ -15,7 +15,9 @@
 import {createApp} from 'vue';
 import {reactive} from 'vue';
 import {Z2kState} from "./z2kstate";
+import {savedQueriesDialogComponent} from "./components/saved_queries_dialog_component";
 import {filtersDialogComponent} from "./components/filters_dialog_component";
+import {queryFieldsComponent} from "./components/query_fields_component";
 import {queryDialogComponent} from "./components/query_dialog_component";
 import {speechDialogComponent} from "./components/speech_dialog_component";
 import {streamStatusComponent} from "./components/stream_status_component";
@@ -29,6 +31,7 @@ state.start();
 const z2kApp = {
   components: {
     filtersDialogComponent,
+    savedQueriesDialogComponent,
     queryDialogComponent,
     speechDialogComponent,
     streamStatusComponent,
@@ -55,4 +58,5 @@ const z2kApp = {
 }
 
 const foo = createApp(z2kApp);
+foo.component("query-fields-component", queryFieldsComponent);
 foo.mount("#z2kApp");
