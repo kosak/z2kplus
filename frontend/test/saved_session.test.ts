@@ -30,10 +30,11 @@ const Update = dresponses.SavedQueriesUpdate;
 
 function setup() {
   const storage = new MemoryStorage();
-  const store = (id: string) => new SavedQueryStore(storage, id);
+  const session = new MemoryStorage();
+  const store = (id: string) => new SavedQueryStore(storage, id, session);
   const sent: drequests.SavedQueriesSync[] = [];
   const vm = new SavedQueriesViewModel(req => sent.push(req), store);
-  return {vm, sent, storage, alice: store("alice"), bob: store("bob")};
+  return {vm, sent, storage, session, alice: store("alice"), bob: store("bob")};
 }
 
 const Proposal = drequests.SavedQueriesSync;
@@ -136,4 +137,39 @@ test("the server can reject a stale proposal even when the two lists match", () 
   assert.deepEqual(vm.rows, [row]);
   assert.equal(alice.load().isEdit, false);
   assert.ok(vm.canEdit);
+});
+
+test("rejected draft survives same-tab navigation, dismissal and logout clear it", () => {
+  const {vm, storage, session} = setup();
+  const open = (id: string) => new SavedQueryStore(storage, id, session);
+  vm.attach("alice");
+  vm.subscribed();
+  vm.receive(new Update(100, Status.Update, [row]));
+  const draft = {name: "Movies", query: "movies", start: SearchOrigin.ofEnd()};
+  assert.ok(vm.commitSave(vm.prepareSave(draft), vm.accountEpoch));
+  const next = new SavedQueriesViewModel(() => {}, open);
+  next.attach("alice");
+  next.subscribed();
+  next.receive(new Update(200, Status.Rejected, [row]));
+  assert.equal(next.rejectedDraft?.query, draft.query);
+  assert.match(next.alert, /Movies/);
+  next.dismissAlert();
+  assert.equal(next.alert, "");
+  assert.equal(next.rejectedDraft, undefined);
+  next.commitSave(next.prepareSave(draft), next.accountEpoch);
+  next.receive(new Update(300, Status.Rejected, []));
+  next.signOut();
+  assert.equal(next.alert, "");
+  assert.equal(next.rejectedDraft, undefined);
+});
+
+test("rejected deletion offers no draft to resave", () => {
+  const {vm} = setup();
+  vm.attach("alice");
+  vm.subscribed();
+  vm.receive(new Update(100, Status.Update, [row]));
+  vm.deleteSaved(row, vm.accountEpoch);
+  vm.receive(new Update(200, Status.Rejected, [row]));
+  assert.match(vm.alert, /delet/i);
+  assert.equal(vm.rejectedDraft, undefined);
 });

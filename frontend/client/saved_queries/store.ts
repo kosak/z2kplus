@@ -1,5 +1,5 @@
 import {drequests} from "../../shared/protocol/message/drequest";
-import {decodeCollection, encodeItem, SavedQuery} from "../../shared/protocol/saved_query";
+import {decodeCollection, decodeItem, encodeItem, SavedQuery} from "../../shared/protocol/saved_query";
 
 type Proposal = drequests.SavedQueriesSync;
 
@@ -13,14 +13,16 @@ function sameItems(a: SavedQuery[], b: SavedQuery[]) {
 // until the server responds, then becomes an ordinary timestamped list.
 export class SavedQueryStore {
   private readonly key: string;
+  private readonly reviewKey: string;
 
   static browser(userId: string) {
-    return new SavedQueryStore(window.localStorage, userId);
+    return new SavedQueryStore(window.localStorage, userId, window.sessionStorage);
   }
 
-  constructor(private readonly storage: Storage, userId: string) {
+  constructor(private readonly storage: Storage, userId: string, private readonly session?: Storage) {
     if (!userId) throw Error("Missing saved query account");
     this.key = "z2k.saved.v2." + encodeURIComponent(userId);
+    this.reviewKey = this.key + ".review";
   }
 
   load(): Proposal {
@@ -31,6 +33,20 @@ export class SavedQueryStore {
 
   save(edit: Proposal) {
     this.storage.setItem(this.key, JSON.stringify(edit.toJson()));
+  }
+
+  // Only the originating tab needs the draft. Keep it across This Tab navigation
+  // without adding fields to the shared list or sending them to the server.
+  rememberReview(draft: SavedQuery | undefined, rejected: boolean) {
+    if (!draft && !rejected) this.session?.removeItem(this.reviewKey);
+    else this.session?.setItem(this.reviewKey, JSON.stringify([rejected, draft ? encodeItem(draft) : null]));
+  }
+
+  loadReview() {
+    const raw = this.session?.getItem(this.reviewKey);
+    if (!raw) return undefined;
+    const [rejected, item] = JSON.parse(raw);
+    return {rejected: rejected === true, draft: item === null ? undefined : decodeItem(item)};
   }
 
   confirm(list: Proposal, pending?: Proposal) {
