@@ -72,8 +72,10 @@ add_library(coding
         src/text/misc.cc
         )
 
-# mavx2 to make sure that buildint_popcount uses a bitcount processor instruction
+# Enable hardware popcount on x86. Other targets use their native compiler builtins.
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wall -Werror")
-target_compile_options(coding PUBLIC "-mavx2")
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$")
+  target_compile_options(coding PUBLIC "-mavx2")
+endif()
 
 target_include_directories(coding PUBLIC include/public)
