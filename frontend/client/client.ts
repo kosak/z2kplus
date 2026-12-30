@@ -45,8 +45,11 @@ const z2kApp = {
   },
 
   watch: {
-    "state.documentTitle"(newTitle: string) {
-      document.title = newTitle;
+    "state.documentTitle": {
+      immediate: true,
+      handler(newTitle: string) {
+        document.title = newTitle;
+      }
     }
   }
 }

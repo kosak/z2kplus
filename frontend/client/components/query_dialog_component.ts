@@ -44,6 +44,16 @@ export const queryDialogComponent = {
               <span v-if="self.invalid" class="badge bg-danger">Parse Error</span>
               <!-- we are using the textInput databinding in order to get updates on every char -->
               <input ref="query" tabIndex="1" class="form-control" placeholder="Expression" v-model="self.query">
+              <label for="queryTabName" class="mt-2">Tab name (optional)</label>
+              <div class="input-group mb-2">
+                <input id="queryTabName" tabIndex="2" class="form-control" placeholder="Z2K Plus+"
+                       v-model="self.tabName" aria-describedby="tabNameHelp">
+                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"
+                        @click="self.renameTab()">Rename this tab</button>
+              </div>
+              <div id="tabNameHelp" class="form-text mb-3">
+                Query opens a new tab with this name. Rename this tab keeps the current query.
+              </div>
               <div class="row">
                 <div class="col-sm-2">Start at</div>
                 <div class="col-sm-10">

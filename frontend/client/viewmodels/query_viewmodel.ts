@@ -27,6 +27,7 @@ enum StartAt { Begin = "Begin", End = "End", ZgramId = "ZgramId", Timestamp = "T
 enum Validity { Invalid, Unknown, Valid }
 
 export class QueryViewModel {
+    tabName: string;
     query: string;
     startAt: StartAt;
     specifiedZgramId: string;
@@ -40,6 +41,7 @@ export class QueryViewModel {
     }
 
     reset() {
+        this.tabName = "";
         this.query = "";
         this.startAt = StartAt.End;
         this.specifiedZgramId = "";
@@ -64,12 +66,18 @@ export class QueryViewModel {
             }
         }
         this.reset();
+        this.tabName = this.owner.tabName;
         this.query = iq.toQueryString();
         iq.searchOrigin.acceptVisitor(new SearchOriginVisitor(this));
     }
 
     onFocused() {
+        this.tabName = this.owner.tabName;
         this.onQueryChanged(this.query);
+    }
+
+    renameTab() {
+        this.owner.renameTab(this.tabName);
     }
 
     performQuery() {
@@ -79,7 +87,7 @@ export class QueryViewModel {
             return;
         }
         const query = InitialQuery.ofGeneralQuery(sub.query, sub.searchOrigin);
-        this.owner.openNewQuery(query);
+        this.owner.openNewQuery(query, this.tabName);
     }
 
     get validity() {
