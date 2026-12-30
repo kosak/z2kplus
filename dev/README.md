@@ -91,3 +91,33 @@ any pending edit alone. Equal timestamps favor the server
 for a read and the incoming list for an edit. There is no merge or history.
 Two edits in one second can overwrite one another. After a restart, editing
 an older restored list can supersede changes on a device still offline.
+
+### Browser acceptance
+
+Use [the test origin](https://localhost:18443/) and independent profiles.
+For each restart, close the tabs first and run `./dev/z2k stop` followed by
+`./dev/z2k start`. Keep the browser storage.
+
+1. Save as Alice in profile A. Close it, restart, then sign in as Alice in
+   fresh profile B. Expect an empty list. Reopen A and verify both see the
+   saved query. Close A, delete the last item in B and restart. Reconnect B
+   then A and verify both stay empty.
+2. Save a query in both profiles by syncing. Close A and change the query
+   in B. Close B and restart. Reconnect A first and edit the old copy.
+   Wait at least a second between edits so the timestamps differ.
+   Reconnect B. Verify the more recently edited list from A wins on both
+   devices. Repeat with more than 32 edits before reconnecting B.
+3. Save with This Tab and reload immediately. Verify the list contains
+   one copy of the saved query. Sign out and sign in as Bob. Check Back and reload for any Alice
+   entries. Repeat with Google sign-in only on a configured test origin.
+4. In desktop and mobile Safari on a trusted test origin, try Beginning,
+   End, Zgram ID and Timestamp. Rename each and verify the starting point
+   survives, including timestamp seconds. Beginning reopens as Zgram ID 0,
+   just as it does for a running search. Check that editing and deleting
+   leave running tabs, reading positions and unread counts unchanged.
+   Check keyboard focus on opening and closing dialogs. Try Open All with
+   popups allowed and blocked. Verify the original tab stays put and retry
+   links open precisely the blocked searches.
+
+Record any unavailable browser or login checks as unverified. Run
+`./dev/z2k stop` when finished and retain the VM for diagnosis on failure.

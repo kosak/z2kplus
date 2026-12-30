@@ -12,21 +12,21 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import {QueryViewModel} from "../viewmodels/query_viewmodel";
+import {describeStart, QueryViewModel} from "../viewmodels/query_viewmodel";
 
 export const queryDialogComponent = {
     props: {
         self: QueryViewModel
     },
     mounted() {
-        this.$refs.modal.addEventListener('shown.bs.modal', () => {
-            this.$refs.query.focus();
-            this.self.onFocused();
-        });
+        this.$refs.modal.addEventListener('show.bs.modal', () => this.self.onShow());
+        this.$refs.modal.addEventListener('shown.bs.modal', () => this.$refs.fields.focus());
     },
-    watch: {
-        'self.query'(newValue: string, oldValue: string) {
-            this.self.onQueryChanged(newValue);
+    methods: {
+        describeStart,
+        run(target: "current" | "new" | "replace") {
+            const done = target === "replace" ? this.self.replaceAndRun() : this.self.performQuery(target);
+            if (done) this.$refs.close.click();
         }
     },
     template: `
@@ -35,75 +35,38 @@ export const queryDialogComponent = {
         <div class="modal-content">
           <div class="modal-header">
             <h5 class="modal-title">Query</h5>
-            <button tabIndex="-1" type="button" class="btn-close" data-bs-dismiss="modal">
+            <button ref="close" tabIndex="-1" type="button" class="btn-close" data-bs-dismiss="modal">
             </button>
           </div>
           <div class="modal-body">
             <div class="container-fluid">
-              <i><label>Query</label></i>
-              <span v-if="self.invalid" class="badge bg-danger">Parse Error</span>
-              <!-- we are using the textInput databinding in order to get updates on every char -->
-              <input ref="query" tabIndex="1" class="form-control" placeholder="Expression" v-model="self.query">
-              <label for="queryTabName" class="mt-2">Tab name (optional)</label>
-              <input id="queryTabName" tabIndex="2" class="form-control" placeholder="Z2K Plus+"
-                     v-model="self.tabName" aria-describedby="tabNameHelp">
-              <div id="tabNameHelp" class="form-text mb-3">
-                This Tab updates the current tab. Query opens a new one.
-              </div>
-              <div class="row">
-                <div class="col-sm-2">Start at</div>
-                <div class="col-sm-10">
-                  <div class="form-check form-check-inline">
-                    <label class="form-check-label">
-                      <input tabIndex="-1" class="form-check-input" type="radio" v-model="self.startAt" value="Begin">
-                      beginning
-                    </label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <label class="form-check-label">
-                      <input tabIndex="-1" class="form-check-input" type="radio" v-model="self.startAt" value="End">
-                      end
-                    </label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <label class="form-check-label">
-                      <input tabIndex="-1" class="form-check-input" type="radio" v-model="self.startAt" value="ZgramId">
-                      zgram id
-                    </label>
-                  </div>
-                  <div class="form-check form-check-inline">
-                    <label class="form-check-label">
-                      <input tabIndex="-1" class="form-check-input" type="radio" v-model="self.startAt"
-                             value="Timestamp">
-                      timestamp
-                    </label>
-                  </div>
-                </div>
-              </div>
-              <div v-if="self.startAt === 'ZgramId'" class="row">
-                <div class="col-sm-2">Zgram ID</div>
-                <div class="col-sm-10">
-                <input tabIndex="-1" type="text" v-model="self.specifiedZgramId" placeholder="ZgramId">
-                </div>
-              </div>
-              <div v-if="self.startAt === 'Timestamp'" class="row">
-                <div class="col-sm-2">Timestamp</div>
-                <div class="col-sm-10">
-                  <input tabIndex="-1" type="text" v-model="self.specifiedTimestamp" placeholder="Timestamp">
-                </div>
+              <fieldset :disabled="!!self.confirmation">
+                <query-fields-component ref="fields" :self="self" prefix="query" running />
+              </fieldset>
+              <div v-if="self.saveQuery && self.saveStatus" role="status">{{ self.saveStatus }}</div>
+              <div v-if="self.confirmation" role="alert" class="alert alert-warning text-break">
+                Replace “{{ self.confirmation.plan.proposed.name }}”?
+                <div>Saved expression: {{ self.confirmation.plan.destination.query || '(all messages)' }}
+                  · {{ describeStart(self.confirmation.plan.destination.start) }}</div>
+                <div>New expression: {{ self.confirmation.plan.proposed.query || '(all messages)' }}
+                  · {{ describeStart(self.confirmation.plan.proposed.start) }}</div>
               </div>
             </div>
           </div>
-          <div class="modal-footer">
+          <div v-if="self.confirmation" class="modal-footer">
+            <button class="btn btn-sm btn-outline-dark" @click="self.cancelReplace()">Cancel</button>
+            <button class="btn btn-sm btn-warning" @click="run('replace')">Replace</button>
+          </div>
+          <div v-else class="modal-footer">
             <button tabIndex="-1" type="reset" class="btn btn-sm btn-outline-dark" @click="self.reset()">
               Clear
             </button>
-            <button tabIndex="3" type="button" class="btn btn-sm btn-outline-success" data-bs-dismiss="modal"
-                    @click="self.performQuery('current')" :disabled="!self.valid">
+            <button tabIndex="4" type="button" class="btn btn-sm btn-outline-success"
+                    @click="run('current')" :disabled="!self.valid || (self.saveQuery && !self.tabName.trim())">
               This Tab
             </button>
-            <button tabIndex="4" type="submit" class="btn btn-sm btn-success" data-bs-dismiss="modal"
-                    @click="self.performQuery('new')" :disabled="!self.valid">
+            <button tabIndex="5" type="submit" class="btn btn-sm btn-success"
+                    @click="run('new')" :disabled="!self.valid || (self.saveQuery && !self.tabName.trim())">
               Query
             </button>
           </div>

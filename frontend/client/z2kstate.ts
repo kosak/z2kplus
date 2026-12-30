@@ -70,6 +70,7 @@ export class Z2kState {
     composeViewModel: ZgramEditorViewModel | undefined;
     composeVisible: boolean;
     // A fragment survives reloads without sending the tab label to the server.
+    readonly currentQuery = InitialQuery.createFromLocationOrDefault(window.location);
     tabName = new URLSearchParams(window.location.hash.slice(1)).get("name")?.trim() || "";
     readonly queryViewModel: QueryViewModel;
     readonly zmojisEditorViewModel: ZmojisEditorViewModel;
@@ -181,7 +182,7 @@ export class Z2kState {
 
         this.sessionManager.start(s => this.handleStateChange(s), d => this.handleDresponse(d));
         this.sessionStatus.queryOutstanding = true;
-        const iq = InitialQuery.createFromLocationOrDefault(window.location);
+        const iq = this.currentQuery;
         this.queryViewModel.resetToIq(iq);
         if (iq.searchOrigin.tag === searchOriginInfo.Tag.End) {
             this.frontStreamStatus.setAppetite(magicConstants.initialQuerySize);
@@ -277,10 +278,10 @@ export class Z2kState {
     }
 
     openNewQuery(query: InitialQuery, name = "") {
-        window.open(this.namedQueryUrl(query, name), "_blank");
+        return window.open(this.namedQueryUrl(query, name), "_blank");
     }
 
-    private namedQueryUrl(query: InitialQuery, name: string) {
+    namedQueryUrl(query: InitialQuery, name: string) {
         const uri = new URL(this.makeUriFor(query));
         if (name.trim()) {
             uri.hash = new URLSearchParams({name: name.trim()}).toString();
@@ -322,8 +323,8 @@ export class Z2kState {
     }
 
     visitAckSyntaxCheck(resp: dresponses.AckSyntaxCheck) {
-        // Just forward these all to the query dialog
-        this.queryViewModel.onAckSyntaxCheck(resp)
+        const editor = this.savedQueriesViewModel.syntaxEditor ?? this.queryViewModel;
+        if (editor.query.trim() === resp.query.trim()) editor.onAckSyntaxCheck(resp);
     }
 
     visitAckSubscribe(resp: dresponses.AckSubscribe) {

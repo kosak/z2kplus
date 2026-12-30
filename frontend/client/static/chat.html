@@ -134,6 +134,7 @@
                 <div class="navbar-nav">
                     <a class="nav-item nav-link" href="javascript:" @click="state.toggleComposeViewModel()">compose</a>
                     <a class="nav-item nav-link" href="javascript:" data-bs-toggle="modal" data-bs-target="#queryDialog">query</a>
+                    <a class="nav-item nav-link" href="javascript:" data-bs-toggle="modal" data-bs-target="#savedQueriesDialog">saved queries</a>
                     <a class="nav-item nav-link" href="javascript:" data-bs-toggle="modal" data-bs-target="#filtersDialog">filters</a>
                     <a class="nav-item nav-link" href="javascript:" data-bs-toggle="modal" data-bs-target="#zmojisEditorDialog">zmojis</a>
                     <a class="nav-item nav-link" href="javascript:" data-bs-toggle="modal" data-bs-target="#speechDialog">speech</a>
@@ -173,8 +174,9 @@
     <query-dialog-component :self="state.queryViewModel"></query-dialog-component>
 
     <!--------------------------------------------------------------------------------------------------
-    Our filters dialog (modal). Does not render until the user clicks on filters in the top menu.
+    Saved queries and filters dialogs.
     --------------------------------------------------------------------------------------------------->
+    <saved-queries-dialog-component :state="state"></saved-queries-dialog-component>
     <filters-dialog-component :self="state.filtersViewModel"></filters-dialog-component>
 
     <!--------------------------------------------------------------------------------------------------
