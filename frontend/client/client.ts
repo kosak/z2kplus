@@ -47,6 +47,10 @@ const z2kApp = {
     }
   },
 
+  computed: {
+    remainingTabs: () => state.remainingTabs
+  },
+
   watch: {
     "state.documentTitle": {
       immediate: true,

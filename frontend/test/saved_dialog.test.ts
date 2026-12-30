@@ -77,10 +77,10 @@ test("stale drafts, deletes and account switches cannot overwrite a row", () => 
   assert.deepEqual(saved.rows, [a]);
 });
 
-test("Open All retries only blocked and throwing launches with named saved origins", () => {
-  const {dialog, rows: [a,b,c], saved, calls, owner} = fixture();
-  assert.deepEqual(dialog.openAll(), [b,c]);
-  assert.deepEqual(calls, [a,b,c].map(row => dialog.url(row)));
+test("single launches use the saved name and origin", () => {
+  const {dialog, rows: [a,b], saved, calls, owner} = fixture();
+  dialog.launch(b, false);
+  assert.deepEqual(dialog.blocked, [b]);
   calls.length = 0;
   dialog.launch(a, true);
   dialog.launch(a, false);
@@ -88,7 +88,6 @@ test("Open All retries only blocked and throwing launches with named saved origi
   assert.deepEqual(calls, ["current " + expected, expected]);
   saved.rows = [];
   assert.equal(dialog.canOpenAll, false);
-  assert.deepEqual(dialog.openAll(), []);
 });
 
 test("queued syntax checks cannot send a previous account's draft", () => {

@@ -126,11 +126,6 @@ export class SavedDialog {
     }
   }
 
-  openAll(): SavedQuery[] {
-    if (this.epoch !== this.saved.accountEpoch) return [];
-    return this.blocked = this.saved.rows.filter(row => !this.open(row));
-  }
-
   start(row: SavedQuery) {
     return describeStart(row.start);
   }
@@ -226,7 +221,8 @@ export const savedQueriesDialogComponent = {
           </div>
           <div v-else class="modal-footer">
             <button class="btn btn-outline-secondary" data-bs-dismiss="modal">Close</button>
-            <button class="btn btn-success" :disabled="!dialog.canOpenAll" @click="dialog.openAll()">Open All</button>
+            <button class="btn btn-success" :disabled="!dialog.canOpenAll" data-bs-dismiss="modal"
+                    @click="state.openSavedTabs('all')">Open All</button>
           </div>
         </div>
       </div>

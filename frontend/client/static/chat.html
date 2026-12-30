@@ -175,6 +175,19 @@
         <button type="button" class="btn-close py-3" aria-label="Dismiss saved query warning"
                 @click="state.savedQueriesViewModel.dismissAlert()"></button>
     </div>
+    <div v-cloak v-if="remainingTabs.length" role="status"
+         class="alert alert-info alert-dismissible rounded-0 mb-0 py-2 text-break">
+        {{ state.tabLauncher.error }}
+        <strong>{{ remainingTabs.length }} {{ remainingTabs.length === 1 ? 'tab' : 'tabs' }} left to open.</strong>
+        Next up is “{{ remainingTabs[0].name }}”.
+        <button type="button" class="btn btn-sm btn-success ms-1" @click="state.openSavedTabs('next')">Open Next</button>
+        <template v-if="remainingTabs.length > 1">
+            Or allow pop-ups for this site and
+            <button type="button" class="btn btn-sm btn-outline-dark" @click="state.openSavedTabs('retry')">Retry Remaining</button>
+        </template>
+        <button type="button" class="btn-close py-3" aria-label="Dismiss remaining tabs"
+                @click="state.tabLauncher.dismiss()"></button>
+    </div>
     </header>
 
     <!--------------------------------------------------------------------------------------------------
