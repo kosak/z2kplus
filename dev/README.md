@@ -115,9 +115,14 @@ For each restart, close the tabs first and run `./dev/z2k stop` followed by
    survives, including timestamp seconds. Beginning reopens as Zgram ID 0,
    just as it does for a running search. Check that editing and deleting
    leave running tabs, reading positions and unread counts unchanged.
-   Check keyboard focus on opening and closing dialogs. Try Open All with
-   popups allowed and blocked. Verify the original tab stays put and retry
-   links open precisely the blocked searches.
+   Check keyboard focus on opening and closing dialogs.
+5. Try Open All with four saved queries. With pop-ups allowed, verify all
+   four open once and the original tab stays put. With blocking enabled,
+   check that the first new tab shows three remaining. Click Open Next in
+   each new tab. The previous prompt should disappear and the count should
+   decrease to two, then one, then no prompt. A blocked click should leave
+   the prompt available. Also test dismissal and Retry Remaining after
+   allowing pop-ups. Verify that retries don't duplicate open tabs.
 
 Record any unavailable browser or login checks as unverified. Run
 `./dev/z2k stop` when finished and retain the VM for diagnosis on failure.

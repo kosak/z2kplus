@@ -39,17 +39,20 @@ import {Renderer} from "./util/renderer";
 import {FiltersViewModel} from "./viewmodels/filters_viewmodel";
 import {Optional, Pair} from "../shared/utility";
 import {SavedQueriesViewModel} from "./viewmodels/saved_queries_viewmodel";
+import {LaunchMode, TabLauncher} from "./saved_queries/tab_launcher";
 
 const logoutKey = "z2k.logout";
 
 export class Z2kState {
     savedQueriesViewModel: SavedQueriesViewModel;
+    readonly tabLauncher = new TabLauncher();
     private logoutChannel?: BroadcastChannel;
     private signedOut = false;
     private savedAccount?: string;
 
     private clearAccount() {
         this.signedOut = true;
+        this.tabLauncher.dismiss();
         this.sessionManager.stop();
         this.savedQueriesViewModel.signOut();
         this.queryViewModel.reset();
@@ -275,6 +278,16 @@ export class Z2kState {
 
     openCurrentQuery(query: InitialQuery, name: string) {
         window.location.assign(this.namedQueryUrl(query, name));
+    }
+
+    get remainingTabs() {
+        return this.tabLauncher.remaining(this.savedAccount, this.savedQueriesViewModel.rows);
+    }
+
+    openSavedTabs(mode: LaunchMode) {
+        if (this.signedOut || !this.savedAccount) return;
+        this.tabLauncher.launch(this.savedAccount, this.savedQueriesViewModel.rows, mode, row =>
+            this.openNewQuery(InitialQuery.ofGeneralQuery(row.query, row.start), row.name));
     }
 
     openNewQuery(query: InitialQuery, name = "") {
