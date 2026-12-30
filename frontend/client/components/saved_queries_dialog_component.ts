@@ -16,6 +16,7 @@ function initial(row: SavedQuery) {
 export class SavedDialog {
   editor?: QueryViewModel;
   source?: SavedQuery;
+  reviewing = false;
   deleting?: SavedQuery;
   replacement?: SavePlan;
   blocked: SavedQuery[] = [];
@@ -31,6 +32,7 @@ export class SavedDialog {
   get canOpenAll() { return this.saved.rows.length > 0; }
 
   cancel() {
+    this.reviewing = false;
     this.saved.syntaxEditor = this.editor = this.source = this.deleting = this.replacement = undefined;
     this.error = "";
   }
@@ -41,8 +43,13 @@ export class SavedDialog {
     this.epoch = this.saved.accountEpoch;
   }
 
-  edit(row: SavedQuery) {
-    this.source = row;
+  review(row: SavedQuery) {
+    this.edit(row, true);
+  }
+
+  edit(row: SavedQuery, reviewing = false) {
+    this.reviewing = reviewing;
+    this.source = reviewing ? undefined : row;
     // The fields throttle syntax checks. A queued callback can outlive the dialog.
     const epoch = this.epoch;
     const token = ++this.editToken;
@@ -72,12 +79,17 @@ export class SavedDialog {
 
   save() {
     const draft = this.editor?.toDraft();
-    if (!draft || !this.source || this.epoch !== this.saved.accountEpoch || !this.saved.matches(this.source)) {
+    if (!draft || this.epoch !== this.saved.accountEpoch ||
+        (!this.reviewing && (!this.source || !this.saved.matches(this.source)))) {
       return this.finish(false);
     }
-    const plan = this.saved.prepareSave(draft, this.source.id);
+    const plan = this.saved.prepareSave(draft, this.source?.id);
     if (plan.kind === "confirm") this.replacement = plan;
-    else this.finish(this.saved.commitSave(plan, this.epoch));
+    else {
+      const success = this.saved.commitSave(plan, this.epoch);
+      if (success && this.reviewing && plan.kind === "unchanged") this.saved.dismissAlert();
+      this.finish(success);
+    }
   }
 
   replace() {
@@ -128,6 +140,13 @@ export const savedQueriesDialogComponent = {
   props: {state: Object},
   data() { return {dialog: new SavedDialog(this.state)}; },
   mounted() {
+    this.$refs.modal.addEventListener("show.bs.modal", (event: any) => {
+      const saved = this.dialog.saved;
+      if (event.relatedTarget?.hasAttribute("data-review-save") && saved.canReview) {
+        this.dialog.review(saved.rejectedDraft);
+      }
+    });
+    this.$refs.modal.addEventListener("shown.bs.modal", () => this.$refs.fields?.focus());
     this.$refs.modal.addEventListener("hidden.bs.modal", () => this.dialog.reset());
   },
   watch: {
@@ -144,21 +163,29 @@ export const savedQueriesDialogComponent = {
       <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
           <div class="modal-header">
-            <h5 id="savedTitle" class="modal-title">Saved queries</h5>
+            <h5 id="savedTitle" class="modal-title">{{ dialog.reviewing ? 'Review Saved Query' : 'Saved queries' }}</h5>
             <button class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
           <div class="modal-body text-break">
-            <p v-if="dialog.saved.status" role="status">{{ dialog.saved.status }}</p>
+            <div v-if="dialog.saved.status && !dialog.reviewing" role="status">
+              {{ dialog.saved.status }}
+              <button v-if="!dialog.editor && !dialog.deleting && dialog.saved.canReview"
+                      class="btn btn-sm btn-outline-dark" @click="dialog.review(dialog.saved.rejectedDraft)">Review and Save</button>
+            </div>
             <p v-if="dialog.error" role="alert" class="text-danger">{{ dialog.error }}</p>
             <template v-if="dialog.editor">
-              <fieldset :disabled="!!dialog.replacement">
+              <p v-if="dialog.reviewing && !dialog.replacement" class="alert alert-warning">
+                Your saved queries changed. Review your draft before saving it to the latest list.
+              </p>
+              <fieldset v-show="!dialog.reviewing || !dialog.replacement" :disabled="!!dialog.replacement">
                 <query-fields-component ref="fields" :self="dialog.editor" prefix="saved" />
               </fieldset>
               <div v-if="dialog.replacement" role="alert" class="alert alert-warning mt-2">
-                Replacing “{{ dialog.replacement.destination.name }}” also removes “{{ dialog.source.name }}”.
-                <div>Saved: {{ dialog.replacement.destination.query || '(all messages)' }}
+                <strong v-if="dialog.reviewing">Replace “{{ dialog.replacement.destination.name }}”?</strong>
+                <span v-else>Replacing “{{ dialog.replacement.destination.name }}” also removes “{{ dialog.source.name }}”.</span>
+                <div class="mt-2"><b>Currently saved</b><br>{{ dialog.replacement.destination.query || '(all messages)' }}
                   · {{ dialog.start(dialog.replacement.destination) }}</div>
-                <div>New: {{ dialog.replacement.proposed.query || '(all messages)' }}
+                <div class="mt-2"><b>Your proposed replacement</b><br>{{ dialog.replacement.proposed.query || '(all messages)' }}
                   · {{ dialog.start(dialog.replacement.proposed) }}</div>
               </div>
             </template>

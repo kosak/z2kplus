@@ -40,12 +40,8 @@
     <!-- MathJax -->
     <script src='https://cdnjs.cloudflare.com/ajax/libs/mathjax/2.7.2/MathJax.js?config=TeX-MML-AM_CHTML'></script>
 
-    <!-- padding-top because fixed navbar is overlapping my content.
-    http://stackoverflow.com/questions/11124777/twitter-bootstrap-navbar-fixed-top-overlapping-site -->
     <style>
-        body {
-            padding-top: 60px;
-        }
+        [v-cloak] { display: none; }
 
         .kosak-font-mono {
             font-family: monospace;
@@ -112,9 +108,10 @@
 <body>
 <div id="z2kApp">
     <!--------------------------------------------------------------------------------------------------
-    A pretty navbar, fixed to the top. It uses the viewmodel Z2kState.
+    Keep the navbar and any saved-query warning together as the page scrolls.
     --------------------------------------------------------------------------------------------------->
-    <nav class="navbar navbar-expand-lg fixed-top" data-bs-theme="dark"
+    <header class="sticky-top">
+    <nav class="navbar navbar-expand-lg" data-bs-theme="dark"
          :class="{'bg-dark': status.isSessionHealthy && (!status.hasFilters || !status.filtersEnabled),
          'bg-primary': status.isSessionHealthy && status.hasFilters && status.filtersEnabled,
          'bg-warning': !status.isSessionHealthy}">
@@ -167,6 +164,18 @@
             </div>
         </div>
     </nav>
+    <div v-cloak v-if="state.savedQueriesViewModel.alert" role="alert"
+         class="alert alert-warning alert-dismissible rounded-0 mb-0 py-2 text-break">
+        {{ state.savedQueriesViewModel.alert }}
+        <button v-if="state.savedQueriesViewModel.rejectedDraft" type="button" data-review-save
+                class="btn btn-sm btn-outline-dark ms-1" :disabled="!state.savedQueriesViewModel.canReview"
+                data-bs-toggle="modal" data-bs-target="#savedQueriesDialog">Review and Save</button>
+        <button v-else type="button" class="btn btn-sm btn-outline-dark ms-1"
+                data-bs-toggle="modal" data-bs-target="#savedQueriesDialog">View Saved Queries</button>
+        <button type="button" class="btn-close py-3" aria-label="Dismiss saved query warning"
+                @click="state.savedQueriesViewModel.dismissAlert()"></button>
+    </div>
+    </header>
 
     <!--------------------------------------------------------------------------------------------------
     Our query dialog (modal). Does not render until the user clicks on query in the top menu.

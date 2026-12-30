@@ -1,3 +1,4 @@
+import {dresponses} from "../shared/protocol/message/dresponse";
 import {SearchOrigin, ZgramId} from "../shared/protocol/zephyrgram";
 import {test} from "node:test";
 import assert = require("node:assert/strict");
@@ -120,3 +121,44 @@ test("This Tab dismisses the dialog and renames an identical running search with
   dialog.launch({...a, start: SearchOrigin.ofEnd()}, true);
   assert.equal(calls.length, 1);
 });
+
+test("review adds Movies to the latest list without navigating", () => {
+  const {dialog, saved, calls} = fixture();
+  const music = createItem({name: "Music", query: "", start: SearchOrigin.ofEnd()});
+  const movies = createItem({name: "Movies", query: "", start: SearchOrigin.ofTimestamp(1730622617)});
+  saved.rows = [music];
+  dialog.review(movies);
+  assert.equal(dialog.editor!.tabName, "Movies");
+  dialog.save();
+  assert.deepEqual(saved.rows.map(row => row.name), ["Music", "Movies"]);
+  assert.deepEqual(saved.rows[1].start, movies.start);
+  assert.deepEqual(calls, []);
+});
+
+for (const rename of [false, true]) {
+  test("review Politics can " + (rename ? "cancel replacement and save as Elections" : "replace the latest UUID"), () => {
+    const {dialog, saved, calls} = fixture();
+    const politics = createItem({name: "Politics", query: "politics or government", start: SearchOrigin.ofEnd()});
+    saved.rows = [politics];
+    dialog.review({...politics, query: "politics or elections"});
+    const editor = dialog.editor!;
+    editor.onAckSyntaxCheck(new dresponses.AckSyntaxCheck(editor.query, true, ""));
+    dialog.save();
+    assert.deepEqual(dialog.replacement!.destination, politics);
+    assert.equal(dialog.replacement!.proposed.query, "politics or elections");
+    assert.deepEqual(saved.rows, [politics]);
+    if (rename) {
+      dialog.replacement = undefined;
+      assert.equal(editor.query, "politics or elections");
+      editor.tabName = "Elections";
+      dialog.save();
+      assert.deepEqual(saved.rows[0], politics);
+      assert.notEqual(saved.rows[1].id, politics.id);
+      assert.equal(saved.rows[1].name, "Elections");
+    } else {
+      dialog.replace();
+      assert.deepEqual(saved.rows, [{...politics, query: "politics or elections"}]);
+    }
+    assert.deepEqual(calls, []);
+  });
+}

@@ -26,6 +26,37 @@ export class SavedQueriesViewModel {
   private pending?: drequests.SavedQueriesSync;
   private error = "";
   private notice = "";
+  private pendingDraft?: SavedQuery;
+  rejectedDraft?: SavedQuery;
+  private errorDismissed = false;
+
+  get alert() {
+    return this.error && !this.errorDismissed ? this.error : this.notice;
+  }
+
+  get canReview() {
+    return !!this.rejectedDraft && this.canEdit;
+  }
+
+  dismissAlert() {
+    if (this.error && !this.errorDismissed) {
+      this.errorDismissed = true;
+      return;
+    }
+    this.clearReview();
+  }
+
+  private clearReview() {
+    this.notice = "";
+    this.rejectedDraft = undefined;
+    try { this.store?.rememberReview(undefined, false); } catch { this.fail(); }
+  }
+
+  private rejected(draft?: SavedQuery) {
+    this.rejectedDraft = draft;
+    this.notice = draft ? "“" + draft.name + "” was not saved. Your change was not applied because the list changed elsewhere." :
+        "Your change was not applied. Check the latest saved queries before retrying an edit or deletion.";
+  }
 
   constructor(public send: (request: drequests.SavedQueriesSync) => void = () => { throw Error("Offline"); },
       private open = SavedQueryStore.browser) {}
@@ -45,6 +76,7 @@ export class SavedQueriesViewModel {
     if (this.account !== userId) this.signOut();
     if (!userId || this.store) return;
     this.account = userId;
+    this.errorDismissed = false;
     this.error = "";
     try {
       this.store = this.open(userId);
@@ -52,6 +84,11 @@ export class SavedQueriesViewModel {
       this.version = list.version;
       this.rows = list.items;
       this.pending = list.isEdit ? list : undefined;
+      const review = this.store.loadReview();
+      if (review?.rejected) this.rejected(review.draft);
+      else if (this.pending && review?.draft && this.pending.items.some(row => sameSavedQuery(row, review.draft))) {
+        this.pendingDraft = review.draft;
+      }
       this.syncing = true;
       // Allow the transport to replay queued packets before resyncing.
       if (this.subscription) {
@@ -75,11 +112,12 @@ export class SavedQueriesViewModel {
   }
 
   disconnect() {
-    this.store = this.pending = undefined;
+    this.store = this.pending = this.pendingDraft = undefined;
     this.syncing = false;
   }
 
   signOut() {
+    this.clearReview();
     this.disconnect();
     ++this.accountEpoch;
     this.subscription = false;
@@ -90,6 +128,7 @@ export class SavedQueriesViewModel {
   }
 
   private fail() {
+    this.errorDismissed = false;
     this.error = "Saved query storage unavailable. Changes may not be saved.";
   }
 
@@ -112,7 +151,7 @@ export class SavedQueriesViewModel {
         !sameSavedQuery(destination, this.rows.find(row => row.name === proposed.name))) return false;
     if (kind === "unchanged") return this.canEdit;
     const remaining = this.rows.filter(row => row.id !== source?.id && row.id !== destination?.id);
-    return this.commit([...remaining, proposed], epoch);
+    return this.commit([...remaining, proposed], epoch, proposed);
   }
 
   matches(row: SavedQuery) {
@@ -124,16 +163,19 @@ export class SavedQueriesViewModel {
         this.commit(this.rows.filter(current => current.id !== row.id), epoch);
   }
 
-  commit(items: SavedQuery[], accountEpoch: number) {
+  commit(items: SavedQuery[], accountEpoch: number, draft?: SavedQuery) {
     if (this.accountEpoch !== accountEpoch || !this.canEdit) return false;
     const edit = new drequests.SavedQueriesSync(this.version, true, items);
     try {
+      this.store!.rememberReview(draft, false);
       this.store!.save(edit);
     } catch {
       this.fail();
       return false;
     }
     this.notice = "";
+    this.rejectedDraft = undefined;
+    this.pendingDraft = draft;
     this.pending = edit;
     this.propose();
     return true;
@@ -146,8 +188,12 @@ export class SavedQueriesViewModel {
     if (pending) {
       this.pending = undefined;
       if (status === dresponses.SavedQueriesStatus.Rejected) {
-        this.notice = "Saved queries changed elsewhere. Your edit was not applied. Please try again.";
+        this.rejected(this.pendingDraft);
+        try { this.store.rememberReview(this.pendingDraft, true); } catch { this.fail(); }
+      } else {
+        this.clearReview();
       }
+      this.pendingDraft = undefined;
     }
     this.syncing = false;
     this.version = version;
