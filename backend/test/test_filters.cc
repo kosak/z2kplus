@@ -168,8 +168,8 @@ TEST_CASE("filters: filter sharing", "[filters]") {
 
   {
     // kosak filters spock and all things Vulcan
-    Filter filter1("spock", {}, {}, true, 999999999);
-    Filter filter2({}, {}, "vulcana", true, 999999999);
+    Filter filter1("spock", {}, {}, true);
+    Filter filter2({}, {}, "vulcana", true);
     std::vector<Filter> myFilters = { std::move(filter1), std::move(filter2) };
     drequests::ProposeFilters pf(20, true, std::move(myFilters));
 

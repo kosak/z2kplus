@@ -20,17 +20,14 @@ namespace kosak::coding {
 namespace bits {
 
 inline size_t popcount(unsigned int bitset) {
-  static_assert(__SSE4_2__, "For best performance, you should compile this code with -msse4.2 or better");
   return __builtin_popcount(bitset);
 }
 
 inline size_t popcount(unsigned long bitset) {
-  static_assert(__SSE4_2__, "For best performance, you should compile this code with -msse4.2 or better");
   return __builtin_popcountl(bitset);
 }
 
 inline size_t popcount(unsigned long long bitset) {
-  static_assert(__SSE4_2__, "For best performance, you should compile this code with -msse4.2 or better");
   return __builtin_popcountll(bitset);
 }
 
