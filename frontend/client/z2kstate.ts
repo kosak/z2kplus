@@ -47,6 +47,8 @@ export class Z2kState {
     lastReadZgramId: ZgramId | undefined;
     composeViewModel: ZgramEditorViewModel | undefined;
     composeVisible: boolean;
+    // A fragment survives reloads without sending the tab label to the server.
+    tabName = new URLSearchParams(window.location.hash.slice(1)).get("name")?.trim() || "";
     readonly queryViewModel: QueryViewModel;
     readonly zmojisEditorViewModel: ZmojisEditorViewModel;
     readonly speechViewModel: SpeechViewmodel;
@@ -226,10 +228,27 @@ export class Z2kState {
         this.sessionManager.sendDRequest(cs);
     }
 
-    openNewQuery(query: InitialQuery) {
-        const uri = this.makeUriFor(query);
-        // _blank is the special target which means new (tab or window, but I think always tab).
-        window.open(uri, "_blank");
+    renameTab(name: string) {
+        const url = new URL(window.location.href);
+        url.hash = name.trim() ? new URLSearchParams({name: name.trim()}).toString() : "";
+        window.history.replaceState(window.history.state, "", url);
+        this.tabName = name.trim();
+    }
+
+    openCurrentQuery(query: InitialQuery, name: string) {
+        window.location.assign(this.namedQueryUrl(query, name));
+    }
+
+    openNewQuery(query: InitialQuery, name = "") {
+        window.open(this.namedQueryUrl(query, name), "_blank");
+    }
+
+    private namedQueryUrl(query: InitialQuery, name: string) {
+        const uri = new URL(this.makeUriFor(query));
+        if (name.trim()) {
+            uri.hash = new URLSearchParams({name: name.trim()}).toString();
+        }
+        return uri.toString();
     }
 
     makeUriFor(query: InitialQuery) {
@@ -346,11 +365,11 @@ export class Z2kState {
                 ++numUnread;
             }
         }
-        const brand = "Z2K Plus+";
+        const title = this.tabName ? `${this.tabName} - Z2K` : "Z2K Plus+";
         if (numUnread === 0) {
-            return brand;
+            return title;
         }
-        return `[${numUnread}] ${brand}`;
+        return `[${numUnread}] ${title}`;
     }
 
     visitEstimatesUpdate(resp: dresponses.EstimatesUpdate) {
