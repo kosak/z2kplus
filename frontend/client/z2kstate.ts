@@ -235,13 +235,20 @@ export class Z2kState {
         this.tabName = name.trim();
     }
 
+    openCurrentQuery(query: InitialQuery, name: string) {
+        window.location.assign(this.namedQueryUrl(query, name));
+    }
+
     openNewQuery(query: InitialQuery, name = "") {
+        window.open(this.namedQueryUrl(query, name), "_blank");
+    }
+
+    private namedQueryUrl(query: InitialQuery, name: string) {
         const uri = new URL(this.makeUriFor(query));
         if (name.trim()) {
             uri.hash = new URLSearchParams({name: name.trim()}).toString();
         }
-        // _blank is the special target which means new (tab or window, but I think always tab).
-        window.open(uri.toString(), "_blank");
+        return uri.toString();
     }
 
     makeUriFor(query: InitialQuery) {
@@ -358,11 +365,11 @@ export class Z2kState {
                 ++numUnread;
             }
         }
-        const brand = this.tabName || "Z2K Plus+";
+        const title = this.tabName ? `${this.tabName} - Z2K` : "Z2K Plus+";
         if (numUnread === 0) {
-            return brand;
+            return title;
         }
-        return `[${numUnread}] ${brand}`;
+        return `[${numUnread}] ${title}`;
     }
 
     visitEstimatesUpdate(resp: dresponses.EstimatesUpdate) {

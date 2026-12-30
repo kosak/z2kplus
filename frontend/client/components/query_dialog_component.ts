@@ -45,14 +45,10 @@ export const queryDialogComponent = {
               <!-- we are using the textInput databinding in order to get updates on every char -->
               <input ref="query" tabIndex="1" class="form-control" placeholder="Expression" v-model="self.query">
               <label for="queryTabName" class="mt-2">Tab name (optional)</label>
-              <div class="input-group mb-2">
-                <input id="queryTabName" tabIndex="2" class="form-control" placeholder="Z2K Plus+"
-                       v-model="self.tabName" aria-describedby="tabNameHelp">
-                <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal"
-                        @click="self.renameTab()">Rename this tab</button>
-              </div>
+              <input id="queryTabName" tabIndex="2" class="form-control" placeholder="Z2K Plus+"
+                     v-model="self.tabName" aria-describedby="tabNameHelp">
               <div id="tabNameHelp" class="form-text mb-3">
-                Query opens a new tab with this name. Rename this tab keeps the current query.
+                This Tab updates the current tab. Query opens a new one.
               </div>
               <div class="row">
                 <div class="col-sm-2">Start at</div>
@@ -102,8 +98,12 @@ export const queryDialogComponent = {
             <button tabIndex="-1" type="reset" class="btn btn-sm btn-outline-dark" @click="self.reset()">
               Clear
             </button>
-            <button tabIndex="3" type="submit" class="btn btn-sm btn-success" data-bs-dismiss="modal"
-                    @click="self.performQuery()" :disabled="!self.valid">
+            <button tabIndex="3" type="button" class="btn btn-sm btn-outline-success" data-bs-dismiss="modal"
+                    @click="self.performQuery('current')" :disabled="!self.valid">
+              This Tab
+            </button>
+            <button tabIndex="4" type="submit" class="btn btn-sm btn-success" data-bs-dismiss="modal"
+                    @click="self.performQuery('new')" :disabled="!self.valid">
               Query
             </button>
           </div>

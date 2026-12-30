@@ -33,6 +33,7 @@ export class QueryViewModel {
     specifiedZgramId: string;
     specifiedTimestamp: string;
     lastValidation: AckSyntaxCheck;
+    private activeQuery: QueryInfo | undefined;
     private readonly rateLimiter: RateLimiter;
 
     constructor(private readonly owner: Z2kState) {
@@ -69,6 +70,8 @@ export class QueryViewModel {
         this.tabName = this.owner.tabName;
         this.query = iq.toQueryString();
         iq.searchOrigin.acceptVisitor(new SearchOriginVisitor(this));
+        // Compare with the values displayed by the form, including formatted timestamps.
+        this.activeQuery = this.formatSubscribeMessage();
     }
 
     onFocused() {
@@ -76,18 +79,20 @@ export class QueryViewModel {
         this.onQueryChanged(this.query);
     }
 
-    renameTab() {
-        this.owner.renameTab(this.tabName);
-    }
-
-    performQuery() {
+    performQuery(target: "current" | "new") {
         const sub = this.formatSubscribeMessage();
-        if (sub === undefined) {
-            // If we can't format a subcribe message, something is wrong with our parameters.
+        if (!sub || !this.valid) {
             return;
         }
         const query = InitialQuery.ofGeneralQuery(sub.query, sub.searchOrigin);
-        this.owner.openNewQuery(query, this.tabName);
+        if (target === "new") {
+            this.owner.openNewQuery(query, this.tabName);
+        } else if (this.activeQuery?.query === sub.query &&
+            JSON.stringify(this.activeQuery.searchOrigin.toJson()) === JSON.stringify(sub.searchOrigin.toJson())) {
+            this.owner.renameTab(this.tabName);
+        } else {
+            this.owner.openCurrentQuery(query, this.tabName);
+        }
     }
 
     get validity() {
