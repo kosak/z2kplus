@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #pragma once
+#include "z2kplus/backend/shared/protocol/saved_query.h"
 #include <functional>
 #include <string>
 #include <variant>
@@ -152,6 +153,14 @@ private:
   DECLARE_TYPICAL_JSON(GetSpecificZgrams);
 };
 
+struct SavedQueriesSync {
+  uint64_t version;
+  bool isEdit;
+  std::vector<SavedQuery> items;
+  DECLARE_TYPICAL_JSON(SavedQueriesSync);
+  friend std::ostream &operator<<(std::ostream &s, const SavedQueriesSync &);
+};
+
 class ProposeFilters {
 public:
   ProposeFilters();
@@ -197,11 +206,11 @@ private:
 };
 
 typedef std::variant<CheckSyntax, Subscribe, GetMoreZgrams, PostZgrams, PostMetadata, GetSpecificZgrams,
-  ProposeFilters, Ping> payload_t;
+  SavedQueriesSync, ProposeFilters, Ping> payload_t;
 
 DECLARE_VARIANT_JSON(DRequestPayloadHolder, payload_t,
     ("CheckSyntax", "Subscribe", "GetMoreZgrams", "PostZgrams", "PostMetadata", "GetSpecificZgrams",
-        "ProposeFilters", "Ping"));
+        "SavedQueriesSync", "ProposeFilters", "Ping"));
 }  // namespace drequests
 
 class DRequest {
@@ -215,6 +224,7 @@ public:
   explicit DRequest(drequests::PostZgrams o);
   explicit DRequest(drequests::PostMetadata o);
   explicit DRequest(drequests::GetSpecificZgrams o);
+  explicit DRequest(drequests::SavedQueriesSync o);
   explicit DRequest(drequests::ProposeFilters o);
   explicit DRequest(drequests::Ping o);
   DISALLOW_COPY_AND_ASSIGN(DRequest);

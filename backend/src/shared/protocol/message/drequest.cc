@@ -97,6 +97,20 @@ std::ostream &operator<<(std::ostream &s, const GetSpecificZgrams &o) {
 }
 DEFINE_TYPICAL_JSON(GetSpecificZgrams, zgramIds_);
 
+std::ostream &operator<<(std::ostream &s, const SavedQueriesSync &) {
+  return s << "SavedQueriesSync";
+}
+
+bool SavedQueriesSync::tryAppendJsonHelper(std::string *out, const kosak::coding::FailFrame &ff) const {
+  return kosak::coding::tryAppendJson(std::tie(version, isEdit, items), out, ff);
+}
+
+bool SavedQueriesSync::tryParseJsonHelper(kosak::coding::ParseContext *ctx, const kosak::coding::FailFrame &ff) {
+  auto fields = std::tie(version, isEdit, items);
+  if (!kosak::coding::tryParseJson(ctx, &fields, ff)) return false;
+  return validSavedQueries(version, items) || ff.fail(KOSAK_CODING_HERE, "Invalid SavedQueriesSync");
+}
+
 ProposeFilters::ProposeFilters() = default;
 ProposeFilters::ProposeFilters(uint64_t basedOnVersion, bool theseFiltersAreNew, std::vector<Filter> filters) :
   basedOnVersion_(basedOnVersion), theseFiltersAreNew_(theseFiltersAreNew), filters_(std::move(filters)) {}
@@ -124,6 +138,7 @@ DRequest::DRequest(drequests::GetMoreZgrams o) : payload_(std::move(o)) {}
 DRequest::DRequest(drequests::PostZgrams o) : payload_(std::move(o)) {}
 DRequest::DRequest(drequests::PostMetadata o) : payload_(std::move(o)) {}
 DRequest::DRequest(drequests::GetSpecificZgrams o) : payload_(std::move(o)) {}
+DRequest::DRequest(drequests::SavedQueriesSync o) : payload_(std::move(o)) {}
 DRequest::DRequest(drequests::ProposeFilters o) : payload_(std::move(o)) {}
 DRequest::DRequest(drequests::Ping o) : payload_(std::move(o)) {}
 DRequest::DRequest(DRequest &&) noexcept = default;

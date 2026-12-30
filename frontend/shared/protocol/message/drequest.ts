@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import {SavedQuery, decodeCollection, decodeVersion, encodeItem} from "../saved_query";
 import {MetadataRecord, SearchOrigin, ZgramCore, ZgramId} from "../zephyrgram";
 import {
   assertAndDestructure1,
@@ -22,7 +23,7 @@ import {
   assertBoolean,
   assertEnum,
   assertNumber,
-  assertString, optionalToJson, optionalTryParseJson
+  assertString
 }
   from "../../json_util";
 import {intercalate, makeCommaSeparatedList, Optional, Pair, staticFail} from "../../utility";
@@ -150,6 +151,20 @@ export namespace drequests {
     }
   }
 
+  export class SavedQueriesSync {
+    constructor(readonly version: number, readonly isEdit: boolean, readonly items: SavedQuery[]) {}
+
+    toJson() {
+      return [decodeVersion(this.version), this.isEdit, this.items.map(encodeItem)];
+    }
+
+    static tryParseJson(item: any) {
+      return new SavedQueriesSync(...assertAndDestructure3(item, decodeVersion, assertBoolean, decodeCollection));
+    }
+
+    toString() { return "SavedQueriesSync"; }
+  }
+
   export class ProposeFilters {
     constructor(public readonly basedOnVersion: number, public readonly theseFiltersAreNew: boolean,
         public readonly filters: Filter[]) {
@@ -210,6 +225,7 @@ namespace drequestInfo {
     PostMetadata = "PostMetadata",
     // Get specific zgrams that you happen to care about (e.g. those that appear in a refers-to)
     GetSpecificZgrams = "GetSpecificZgrams",
+    SavedQueriesSync = "SavedQueriesSync",
     // Propose new filters
     ProposeFilters = "ProposeFilters",
     // For debugging. A round-trip to the server. When you get the Ack back, you know that the
@@ -219,7 +235,7 @@ namespace drequestInfo {
 
   export type payload_t = drequests.CheckSyntax | drequests.Subscribe |
       drequests.GetMoreZgrams | drequests.PostZgrams | drequests.PostMetadata |
-      drequests.GetSpecificZgrams | drequests.ProposeFilters | drequests.Ping;
+      drequests.GetSpecificZgrams | drequests.SavedQueriesSync | drequests.ProposeFilters | drequests.Ping;
 
   export interface ICheckSyntax {
     readonly tag: Tag.CheckSyntax;
@@ -251,6 +267,11 @@ namespace drequestInfo {
     readonly payload: drequests.GetSpecificZgrams;
   }
 
+  export interface ISavedQueriesSync {
+    readonly tag: Tag.SavedQueriesSync;
+    readonly payload: drequests.SavedQueriesSync;
+  }
+
   export interface IProposeFilters {
     readonly tag: Tag.ProposeFilters;
     readonly payload: drequests.ProposeFilters;
@@ -274,6 +295,8 @@ namespace drequestInfo {
 
     visitPostMetadata(o: drequests.PostMetadata): TResult;
 
+    visitSavedQueriesSync(payload: drequests.SavedQueriesSync): TResult;
+
     visitProposeFilters(o: drequests.ProposeFilters): TResult;
 
     visitPing(o: drequests.Ping): TResult;
@@ -282,7 +305,7 @@ namespace drequestInfo {
 
 export type IDRequest = drequestInfo.ICheckSyntax | drequestInfo.ISubscribe |
     drequestInfo.IGetMoreZgrams | drequestInfo.IPostZgrams | drequestInfo.IGetSpecificZgrams |
-    drequestInfo.IPostMetadata | drequestInfo.IProposeFilters | drequestInfo.IPing;
+    drequestInfo.IPostMetadata | drequestInfo.ISavedQueriesSync | drequestInfo.IProposeFilters | drequestInfo.IPing;
 
 export class DRequest {
   static createCheckSyntax(query: string) {
@@ -305,6 +328,11 @@ export class DRequest {
   static createPostMetadata(metadata: MetadataRecord[]) {
     return new DRequest(drequestInfo.Tag.PostMetadata, new drequests.PostMetadata(metadata));
   }
+  static createSavedQueriesSync(version: number, isEdit: boolean, items: SavedQuery[]) {
+    return new DRequest(drequestInfo.Tag.SavedQueriesSync,
+        new drequests.SavedQueriesSync(version, isEdit, items));
+  }
+
   static createProposeFilters(basedOnVersion: number, theseFiltersAreNew: boolean, filters: Filter[]) {
     return new DRequest(drequestInfo.Tag.ProposeFilters, new drequests.ProposeFilters(basedOnVersion,
         theseFiltersAreNew, filters));
@@ -325,6 +353,8 @@ export class DRequest {
       case drequestInfo.Tag.PostZgrams: return visitor.visitPostZgrams(idreq.payload);
       case drequestInfo.Tag.PostMetadata: return visitor.visitPostMetadata(idreq.payload);
       case drequestInfo.Tag.GetSpecificZgrams: return visitor.visitGetSpecificZgrams(idreq.payload);
+      case drequestInfo.Tag.SavedQueriesSync:
+        return visitor.visitSavedQueriesSync(idreq.payload);
       case drequestInfo.Tag.ProposeFilters: return visitor.visitProposeFilters(idreq.payload);
       case drequestInfo.Tag.Ping: return visitor.visitPing(idreq.payload);
       default: staticFail(idreq);
@@ -352,6 +382,7 @@ export class DRequest {
       case drequestInfo.Tag.PostZgrams: payload = drequests.PostZgrams.tryParseJson(item1); break;
       case drequestInfo.Tag.PostMetadata: payload = drequests.PostMetadata.tryParseJson(item1); break;
       case drequestInfo.Tag.GetSpecificZgrams: payload = drequests.GetSpecificZgrams.tryParseJson(item1); break;
+      case drequestInfo.Tag.SavedQueriesSync: payload = drequests.SavedQueriesSync.tryParseJson(item1); break;
       case drequestInfo.Tag.ProposeFilters: payload = drequests.ProposeFilters.tryParseJson(item1); break;
       case drequestInfo.Tag.Ping: payload = drequests.Ping.tryParseJson(item1); break;
       default: throw staticFail(tag);

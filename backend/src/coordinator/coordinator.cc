@@ -305,6 +305,34 @@ void Coordinator::getSpecificZgrams(Subscription *sub, GetSpecificZgrams &&o,
   responses->emplace_back(sub, dresponses::AckSpecificZgrams(std::move(zgrams)));
 }
 
+void Coordinator::syncSavedQueries(Subscription *sub, const drequests::SavedQueriesSync &request,
+    std::vector<response_t> *responses) {
+  const auto &userId = sub->profile()->userId();
+  using Status = dresponses::SavedQueriesStatus;
+  // Same whole-list timestamp policy as filters. A read at the same version
+  // gets the cached list, while an edit at that version replaces it.
+  auto it = savedQueries_.find(userId);
+  if (it != savedQueries_.end() && (it->second.version > request.version ||
+      (it->second.version == request.version && !request.isEdit))) {
+    const auto &cached = it->second;
+    const auto status = request.isEdit ? Status::Rejected : Status::Update;
+    responses->emplace_back(sub, dresponses::SavedQueriesUpdate{cached.version, status, cached.items});
+    return;
+  }
+
+  uint64_t version = request.version;
+  if (request.isEdit) {
+    version = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+  }
+  savedQueries_.insert_or_assign(userId, CachedQueries{version, request.items});
+  for (const auto &dest : subscriptions_) {
+    if (dest->profile()->userId() != userId) continue;
+    // A broadcast to a peer must not acknowledge that peer's pending edit.
+    const auto status = request.isEdit && dest.get() == sub ? Status::Accepted : Status::Update;
+    responses->emplace_back(dest.get(), dresponses::SavedQueriesUpdate{version, status, request.items});
+  }
+}
+
 void Coordinator::proposeFilters(Subscription *sub, ProposeFilters &&o, std::vector<response_t> *responses) {
   const auto &userId = sub->profile()->userId();
   auto filterp = filters_.find(userId);

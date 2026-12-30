@@ -323,6 +323,8 @@ export class Z2kState {
         }
     }
 
+    visitSavedQueriesUpdate(_resp: dresponses.SavedQueriesUpdate) {}
+
     visitFiltersUpdate(resp: dresponses.FiltersUpdate) {
         this.filtersViewModel.reset(resp.filters);
         this.sessionStatus.hasFilters = resp.filters.length > 0;

@@ -76,6 +76,7 @@ set(COMMON_FILES
         include/public/z2kplus/backend/shared/protocol/misc.h
         include/public/z2kplus/backend/shared/protocol/control/crequest.h
         include/public/z2kplus/backend/shared/protocol/control/cresponse.h
+        include/public/z2kplus/backend/shared/protocol/saved_query.h
         include/public/z2kplus/backend/shared/protocol/message/drequest.h
         include/public/z2kplus/backend/shared/protocol/message/dresponse.h
         include/public/z2kplus/backend/shared/magic_constants.h
@@ -162,6 +163,7 @@ set(COMMON_FILES
         src/shared/protocol/misc.cc
         src/shared/protocol/control/crequest.cc
         src/shared/protocol/control/cresponse.cc
+        src/shared/protocol/saved_query.cc
         src/shared/protocol/message/drequest.cc
         src/shared/protocol/message/dresponse.cc
         src/shared/util.cc
@@ -186,6 +188,7 @@ set(TEST_FILES
         test/test_misc.cc
         test/test_metadata.cc
         test/test_paging.cc
+        test/test_saved_queries.cc
         test/test_parsing.cc
         test/test_plusplus.cc
         test/test_reverse_index.cc
