@@ -1,0 +1,111 @@
+#!/bin/bash
+# Copyright 2026 The Z2K Plus+ Authors
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+
+set -euo pipefail
+[[ $(uname -sm) == "Linux aarch64" ]] || { echo "Use ./dev/z2k on the Mac." >&2; exit 1; }
+src=$PWD
+work=$HOME/z2k-dev
+mkdir -p "$work"
+cd "$work"
+if [[ $1 == smoke ]]; then
+  cd frontend
+  exec node "$src/dev/smoke.cjs"
+fi
+if [[ $1 == status ]]; then
+  tmux ls
+  nc -z 127.0.0.1 8001
+  curl -ksSI https://127.0.0.1/
+  exit
+fi
+if [[ ! -e packages-ready ]]; then
+  sudo apt-get update
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y build-essential cmake uuid-dev pkg-config curl unzip netcat-openbsd tmux rsync python3 openssl libcap2-bin ccache
+  touch packages-ready
+fi
+version=v22.24.0
+if [[ $(/usr/local/bin/node -v 2>/dev/null || true) != "$version" ]]; then
+  archive=node-$version-linux-arm64.tar.xz
+  curl -fsSL --retry 3 "https://nodejs.org/dist/$version/$archive" -o "$archive"
+  echo "2c80687029b236cb3db838be270e061391b6cee0bf32ac9aa303a3f15c405152  $archive" | sha256sum -c -
+  sudo tar -xJf "$archive" -C /usr/local --strip-components=1
+fi
+sudo setcap cap_net_bind_service=+ep /usr/local/bin/node
+if [[ ! -f /usr/local/lib/libantlr4-runtime.so ]]; then
+  curl -fsSL --retry 3 https://www.antlr.org/download/antlr4-cpp-runtime-4.11.1-source.zip -o antlr.zip
+  echo '8018c335316e61bb768e5bd4a743a9303070af4e1a8577fa902cd053c17249da  antlr.zip' | sha256sum -c -
+  unzip -qo antlr.zip -d antlr
+  sed -i 's/class ANTLR4CPP_PUBLIC ATN;/class ATN;/' antlr/runtime/src/atn/ATNState.h
+  cmake -S antlr -B antlr/build -DANTLR_BUILD_CPP_TESTS=OFF -DCMAKE_BUILD_TYPE=Release
+  cmake --build antlr/build -j4 --target antlr4_shared
+  sudo install -d /usr/local/include/antlr4-runtime
+  sudo cp -r antlr/runtime/src/. /usr/local/include/antlr4-runtime/
+  sudo cp -a antlr/build/runtime/libantlr4-runtime.so* /usr/local/lib/
+  sudo ldconfig
+fi
+cmake -S "$src/backend" -B build -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+cmake --build build -j4 --target backend
+if [[ $1 == test ]]; then
+  cmake --build build -j4 --target test_backend
+  exec build/test_backend
+fi
+mkdir -p frontend
+rsync -a --delete --exclude=node_modules --exclude=/client/dist --exclude=/server/generated "$src/frontend/" frontend/
+cd frontend
+if [[ ! -x node_modules/.bin/tsc ]] || ! cmp -s package-lock.json ../installed-lock; then
+  npm_config_nodedir=/usr/local npm ci --no-audit --no-fund
+  cp package-lock.json ../installed-lock
+fi
+node_modules/.bin/tsc -p server
+(cd client && ../node_modules/.bin/webpack)
+cd ..
+if [[ ! -d data ]]; then
+  seed=$(mktemp -d "$work/seed.XXXXXX")
+  mkdir -p "$seed/logged/2000/01"
+  cp "$src/testfiles/logged/2000/01/20000101.logged.000" "$seed/logged/2000/01/20000101.logged"
+  mv "$seed" data
+fi
+cert=/etc/letsencrypt/live/localhost
+auth=/etc/z2kplus+/localhost
+sudo install -d -m 700 -o "$USER" "$cert" "$auth"
+if [[ ! -s $cert/cert.pem ]]; then
+  openssl req -x509 -newkey rsa:2048 -nodes -days 365 -subj /CN=localhost \
+    -addext 'subjectAltName=DNS:localhost,IP:127.0.0.1' -keyout "$cert/privkey.pem" -out "$cert/cert.pem"
+  cp "$cert/cert.pem" "$cert/chain.pem"
+fi
+if [[ ! -s $auth/salted_passwords.txt ]]; then
+  mkdir -p "$auth/sessions"
+  echo local-only > "$auth/client_id.txt"
+  echo local-only > "$auth/client_secret.txt"
+  touch "$auth/google_plus_ids.txt"
+  printf 'alice Alice Test\nbob Bob Test\n' > "$auth/z2k_plus_profiles.txt"
+  (cd frontend && node -e 'for(const user of ["alice","bob"]) console.log(user,require("bcrypt").hashSync("z2k-local",10))') > "$auth/salted_passwords.txt"
+fi
+if tmux has-session -t z2k-web 2>/dev/null; then tmux kill-session -t z2k-web; fi
+if tmux has-session -t z2k-backend 2>/dev/null; then
+  tmux send-keys -t z2k-backend STOP Enter
+  for i in {1..30}; do tmux has-session -t z2k-backend 2>/dev/null || break; sleep 1; done
+fi
+tmux new-session -d -s z2k-backend "exec build/backend '$work/data' >backend.log 2>&1"
+tmux new-session -d -s z2k-web "cd frontend && exec node --dns-result-order=ipv4first server/generated/server/server.js --host=localhost --fileroot='$work/data' >../web.log 2>&1"
+for i in {1..60}; do
+  if nc -z 127.0.0.1 8001 && curl -kfsS https://127.0.0.1/ >/dev/null; then
+    echo "Both guest services are ready."
+    exit 0
+  fi
+  sleep 1
+done
+tail -n 30 backend.log web.log
+exit 1
