@@ -38,8 +38,30 @@ import {UploadableMediaUtil} from "../shared/uploadable_media_util";
 import {Renderer} from "./util/renderer";
 import {FiltersViewModel} from "./viewmodels/filters_viewmodel";
 import {Optional, Pair} from "../shared/utility";
+import {SavedQueriesViewModel} from "./viewmodels/saved_queries_viewmodel";
+
+const logoutKey = "z2k.logout";
 
 export class Z2kState {
+    savedQueriesViewModel: SavedQueriesViewModel;
+    private logoutChannel?: BroadcastChannel;
+    private signedOut = false;
+    private savedAccount?: string;
+
+    private clearAccount() {
+        this.signedOut = true;
+        this.sessionManager.stop();
+        this.savedQueriesViewModel.signOut();
+        this.queryViewModel.reset();
+    }
+
+    signOut() {
+        this.clearAccount();
+        this.logoutChannel?.postMessage("logout");
+        try { window.localStorage.setItem(logoutKey, String(Date.now())); }
+        catch { /* Storage can be disabled independently of BroadcastChannel. */ }
+    }
+
     readonly host: string;
     readonly sessionManager : SessionManager;
     readonly sessionStatus: SessionStatus;
@@ -68,6 +90,7 @@ export class Z2kState {
     constructor() {
         this.host = window.location.host;
         this.sessionManager = new SessionManager();
+        this.savedQueriesViewModel = new SavedQueriesViewModel();
         this.sessionStatus = new SessionStatus();
         this.zgrams = [];
         this.lastReadZgramId = undefined;
@@ -140,6 +163,22 @@ export class Z2kState {
             }
         };
 
+        this.savedQueriesViewModel.send = request =>
+            this.sessionManager.sendDRequest(DRequest.createSavedQueriesSync(request.version, request.isEdit, request.items));
+        try {
+            this.logoutChannel = new BroadcastChannel(logoutKey);
+            this.logoutChannel.onmessage = () => this.clearAccount();
+        } catch { /* Older browsers use storage notifications. */ }
+        window.addEventListener("storage", event => {
+            if (event.key === logoutKey) this.clearAccount();
+        });
+        window.addEventListener("pagehide", event => {
+            if (event.persisted) this.clearAccount();
+        });
+        window.addEventListener("pageshow", event => {
+            if (event.persisted) window.location.reload();
+        });
+
         this.sessionManager.start(s => this.handleStateChange(s), d => this.handleDresponse(d));
         this.sessionStatus.queryOutstanding = true;
         const iq = InitialQuery.createFromLocationOrDefault(window.location);
@@ -159,13 +198,11 @@ export class Z2kState {
         // Need to send the first ping to start the keepalive process
         this.sendPing();
 
-        const localStorageFiltersAsText = window.localStorage.getItem(magicConstants.filtersLocalStorageKey);
-        if (localStorageFiltersAsText === null) {
-            this.localStorageFilters = new LocalStorageFilters(0, []);
-        } else {
-            const asObj = JSON.parse(localStorageFiltersAsText);
-            this.localStorageFilters = LocalStorageFilters.tryParseJson(asObj);
-        }
+        this.localStorageFilters = new LocalStorageFilters(0, []);
+        try {
+            const text = window.localStorage.getItem(magicConstants.filtersLocalStorageKey);
+            if (text !== null) this.localStorageFilters = LocalStorageFilters.tryParseJson(JSON.parse(text));
+        } catch { /* Keep chat available when browser storage is blocked or corrupt. */ }
 
         const proposal = DRequest.createProposeFilters(this.localStorageFilters.version, false,
             this.localStorageFilters.filters);
@@ -258,13 +295,23 @@ export class Z2kState {
 
     private handleStateChange(state: SessionManagerState) {
         this.sessionStatus.attachedToSession = false;  // Pessimistically assume false.
+        if (state !== SessionManagerState.AttachedToSession) this.savedQueriesViewModel.disconnect();
         switch (state) {
             case SessionManagerState.AttachedToSession:
                 this.sessionStatus.profile = this.sessionManager.profile!;
                 this.sessionStatus.attachedToSession = true;
+                if (this.signedOut) break;
+                if (this.savedAccount && this.savedAccount !== this.sessionManager.profile!.userId) {
+                    this.clearAccount();
+                    window.location.reload();
+                    break;
+                }
+                this.savedAccount = this.sessionManager.profile!.userId;
+                this.savedQueriesViewModel.attach(this.savedAccount);
                 break;
 
             case SessionManagerState.SessionFailure:
+                this.clearAccount();
                 window.location.reload();
                 break;
         }
@@ -280,6 +327,7 @@ export class Z2kState {
     }
 
     visitAckSubscribe(resp: dresponses.AckSubscribe) {
+        if (resp.valid && !this.signedOut) this.savedQueriesViewModel.subscribed();
         this.sessionStatus.queryOutstanding = false;
         this.processEstimatesUpdate(resp.estimates);
     }
@@ -323,14 +371,19 @@ export class Z2kState {
         }
     }
 
-    visitSavedQueriesUpdate(_resp: dresponses.SavedQueriesUpdate) {}
+    visitSavedQueriesUpdate(resp: dresponses.SavedQueriesUpdate) {
+        if (!this.signedOut && this.savedAccount === this.sessionManager.profile?.userId) {
+            this.savedQueriesViewModel.receive(resp);
+        }
+    }
 
     visitFiltersUpdate(resp: dresponses.FiltersUpdate) {
         this.filtersViewModel.reset(resp.filters);
         this.sessionStatus.hasFilters = resp.filters.length > 0;
         this.localStorageFilters = new LocalStorageFilters(resp.version, resp.filters);
         const ftext = JSON.stringify(this.localStorageFilters.toJson());
-        window.localStorage.setItem(magicConstants.filtersLocalStorageKey, ftext);
+        try { window.localStorage.setItem(magicConstants.filtersLocalStorageKey, ftext); }
+        catch { /* Continue using in-memory filters. */ }
     }
 
     addFilter(newFilter: Filter) {

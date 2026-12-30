@@ -159,7 +159,7 @@
                        :style="{color: status.isSessionHealthy ? 'green' :'red'}">
                         {{ status.isSessionHealthy ? "ONLINE" : `OFFLINE (${state.numPendingRequests} pending)` }}
                     </a>
-                    <a class="nav-item nav-link" href="/logout">
+                    <a class="nav-item nav-link" href="/logout" @click="state.signOut()">
                         <i class="fa fa-right-from-bracket"></i>
                     </a>
                 </div>

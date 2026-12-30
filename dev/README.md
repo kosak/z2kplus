@@ -76,3 +76,18 @@ The probe only saves its unique marker. It reads all
 logged and unlogged archive files before reporting success. Check the file
 list and byte counts before restarting. Run `./dev/z2k build` before repeating
 the probe to clear the in-memory list.
+
+Saved names and expressions are plaintext in browser storage and visible to
+the server. Existing traffic logs may contain the entire list. Running a search also exposes the expression to the usual query
+URLs, validation and subscriptions. The server forgets saved queries on
+restart. If all browser copies are gone too, the list is lost.
+
+Like filters, saved queries sync as a whole list. The browser keeps one entry
+per authenticated user, including the version and a pending flag for a save
+that navigates away. Each accepted edit gets the server time in Unix seconds.
+An older proposal receives the server list. Only the editing tab receives
+`Accepted` or `Rejected`. Reads and peer broadcasts receive `Update` and leave
+any pending edit alone. Equal timestamps favor the server
+for a read and the incoming list for an edit. There is no merge or history.
+Two edits in one second can overwrite one another. After a restart, editing
+an older restored list can supersede changes on a device still offline.

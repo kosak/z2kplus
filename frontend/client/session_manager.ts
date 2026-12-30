@@ -30,6 +30,7 @@ export enum State {
 
 export class SessionManager {
     private state: State;
+    private stopped = false;
     private ws: WebSocket | undefined;
     private unacknowledged: LinkedList<crequests.PackagedRequest>;
     private nextRequestId: number;
@@ -59,7 +60,7 @@ export class SessionManager {
     }
 
     private connect() {
-        if (this.state !== State.Disconnected) {
+        if (this.stopped || this.state !== State.Disconnected) {
             return;
         }
         const url = `wss://${window.location.host}/api/`;
@@ -78,12 +79,26 @@ export class SessionManager {
         this.connect();
     }
 
+    // Logout is terminal for this page, including previously scheduled reconnects.
+    stop() {
+        this.stopped = true;
+        this.disconnect();
+        this.unacknowledged = new LinkedList<crequests.PackagedRequest>();
+        this.profile = undefined;
+        this.assignedSessionId = undefined;
+    }
+
     private disconnect() {
         if (this.state === State.Disconnected) {
             return;
         }
-        this.setState(State.Disconnected);
+        const socket = this.ws;
         this.ws = undefined;
+        if (socket) {
+            socket.onopen = socket.onmessage = socket.onerror = socket.onclose = null;
+            socket.close();
+        }
+        this.setState(State.Disconnected);
     }
 
     private flushAcknowledgedRequestsUpTo(nextExpectedRequestId: number) {
@@ -117,7 +132,7 @@ export class SessionManager {
         // data might be a partial message, so add it to the Chunker and then take whole pieces out
         const data = ev.data.toString();
         chunker.pushBack(data);
-        while (true) {
+        while (!this.stopped) {
             const front = chunker.tryUnwrapNext();
             if (front === undefined) {
                 break;
@@ -129,6 +144,13 @@ export class SessionManager {
     }
 
     visitSessionSuccess(payload: cresponses.SessionSuccess) {
+        if (this.stopped) return;
+        // Never let another profile inherit this page's unacknowledged requests.
+        if (this.profile && this.profile.userId !== payload.profile.userId) {
+            this.stop();
+            this.setState(State.SessionFailure);
+            return;
+        }
         this.assignedSessionId = payload.assignedSessionId;
         this.profile = payload.profile;
         this.flushAcknowledgedRequestsUpTo(payload.nextExpectedRequestId);
@@ -160,6 +182,7 @@ export class SessionManager {
     }
 
     sendDRequest(req: DRequest) {
+        if (this.stopped) return;
         const pr = new crequests.PackagedRequest(this.nextRequestId, this.nextExpectedResponseId, req);
         ++this.nextRequestId;
 
