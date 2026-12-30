@@ -63,8 +63,11 @@ export const zgramEditorComponent = {
                       class="form-control form-control-sm" rows="10"
                       placeholder="Enter your message here"
                       @keydown.ctrl.enter="self.submit()"
-                      @keyup="self.onKeyOrMouseUpForSelection($event)"
-                      @mouseup="self.onKeyOrMouseUpForSelection($event)"
+                      @select="self.updateSelection($refs.body)"
+                      @selectionchange="self.updateSelection($refs.body)"
+                      @input="self.updateSelection($refs.body)"
+                      @keyup="self.updateSelection($refs.body)"
+                      @mouseup="self.updateSelection($refs.body)"
                       :class="{'kosak-font-mono': self.wantMarkdeepMathJax}">
             </textarea>
       </div>
@@ -107,8 +110,9 @@ export const zgramEditorComponent = {
       Reset
     </button>
 
-    <!-- Q-Encode -->
-    <button tabindex="-1" class="btn btn-sm btn-outline-dark" @click="self.qEncode()">
+    <!-- Capture touch-handle selections before the button can blur the textarea. -->
+    <button tabindex="-1" class="btn btn-sm btn-outline-dark"
+            @pointerdown.prevent="self.updateSelection($refs.body)" @click="self.qEncode()">
       {{ self.qEncodeLabel }}
     </button>
 
